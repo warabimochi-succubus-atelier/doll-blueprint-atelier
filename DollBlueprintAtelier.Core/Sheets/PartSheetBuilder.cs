@@ -27,7 +27,10 @@ public static class PartSheetBuilder
         Vec2 MapFront(Vec2 p) => new(p.X, -p.Y);
         Vec2 MapSide(Vec2 p) => new(p.X + sideShift, -p.Y);
 
-        double yTop = Math.Max(BlueprintGeometry.JointY(bp, part.TopJoint), bp.Y(part.Top));
+        // Highest point: the top line, or the top joint's ball when it reaches above it
+        double yTop = part.TopJoint is { } tj && bp.Joints.TryGetValue(tj, out var tjj)
+            ? Math.Max(BlueprintGeometry.JointY(bp, tj) + tjj.Diameter / 2, bp.Y(part.Top))
+            : bp.Y(part.Top);
         double left = frontBox.X - OverrunMm, right = sideBox.Right + sideShift + OverrunMm;
 
         // Reference lines across both views, with name and height
@@ -62,18 +65,19 @@ public static class PartSheetBuilder
         }
 
         // View titles above each view
-        double titleY = -yTop - bp.Joints[part.TopJoint].Diameter / 2 - 5;
+        double titleY = -yTop - 5;
         items.Add(new TextItem(new Vec2((frontBox.X + frontBox.Right) / 2, titleY), "正面", 3.2, TextAnchor.Middle, Bold: true));
         items.Add(new TextItem(new Vec2((sideBox.X + sideBox.Right) / 2 + sideShift, titleY), "側面", 3.2, TextAnchor.Middle, Bold: true));
 
         // Grid lines through the top joint center of the front view, so the grid can be used to measure from it
-        var gridOrigin = MapFront(BlueprintGeometry.JointCenter(bp, part.TopJoint, ViewKind.Front));
+        var gridOrigin = MapFront(BlueprintGeometry.JointCenter(bp, part.AxisJoint, ViewKind.Front));
 
         var notes = new List<string>();
         if (part.Paired)
             notes.Add("左右共通：左側（人形の左）を出力しています。反対側は型紙を裏返して使ってください。");
         if (part.Symmetric)
-            notes.Add("左右対称のパーツです。全体を出力しています（右半分を編集し、左半分は反転）。点線の円は肩・股関節などの位置です。");
+            notes.Add("左右対称のパーツです。全体を出力しています（右半分を編集し、左半分は反転）。" +
+                (part.OtherJoints.Count > 0 ? "点線の円は肩・股関節などの位置です。" : ""));
         string axis = part.BottomJoint is null ? "関節の中心を通る鉛直線" : "関節の中心を結ぶ軸";
         notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
         if (part == PartCatalog.Foot)
@@ -128,21 +132,20 @@ public static class PartSheetBuilder
 
         // Axis center line through the joint centers, a little past both ends. A part ending at the sole (the foot)
         // has one joint: its axis is the plumb line from the joint center down to the sole.
-        var topCenter = BlueprintGeometry.JointCenter(bp, part.TopJoint, view);
-        var b2 = map(topCenter);
-        var a = part.BottomJoint is { } bj
-            ? map(BlueprintGeometry.JointCenter(bp, bj, view))
-            : map(new Vec2(topCenter.X, bp.Y(part.Bottom)));
+        // A part with one joint (foot, hand, hips, head) has a plumb line through it from the bottom line to the top.
+        double axisX = BlueprintGeometry.JointCenter(bp, part.AxisJoint, view).X;
+        var a = map(part.BottomJoint is { } bj ? BlueprintGeometry.JointCenter(bp, bj, view) : new Vec2(axisX, bp.Y(part.Bottom)));
+        var b2 = map(part.TopJoint is { } tj2 ? BlueprintGeometry.JointCenter(bp, tj2, view) : new Vec2(axisX, bp.Y(part.Top)));
         var dir = (b2 - a) / Math.Max(Vec2.Distance(a, b2), 1e-6);
         double runBottom = (part.BottomJoint is { } bj2 ? bp.Joints[bj2].Diameter / 2 : 0) + OverrunMm;
-        double runTop = bp.Joints[part.TopJoint].Diameter / 2 + OverrunMm;
+        double runTop = (part.TopJoint is { } tj3 ? bp.Joints[tj3].Diameter / 2 : 0) + OverrunMm;
         items.Add(new PathItem(PathData.Line(a - dir * runBottom, b2 + dir * runTop), StrokeStyle.CenterLine));
 
         // Joint diameters next to the circles (below the bottom one, above the top one)
         foreach (var jid in part.Joints)
         {
             var j = bp.Joints[jid];
-            var c = jid == part.TopJoint ? b2 : a;
+            var c = map(BlueprintGeometry.JointCenter(bp, jid, view));
             double below = jid == part.TopJoint ? -1 : 1;
             items.Add(new TextItem(c + new Vec2(j.Diameter / 2 + 1.5, below * (j.Diameter / 2) + (below > 0 ? 2.5 : -1)),
                 $"{Names.Japanese(jid)} φ{F(j.Diameter)}", 2.1, TextAnchor.Start, Rgb.Gray(90)));
@@ -215,13 +218,13 @@ public static class PartSheetBuilder
         foreach (double y in new[] { f.WristY, f.TipY })
             items.Add(new PathItem(PathData.Line(sideRight + 1, -y, centerX - f.BackWidth - 1, -y), link));
 
-        var curve = HandGeometry.OutlineCurve(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
+        var curve = HandGeometry.Outline(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
         items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), StrokeStyle.Cut));
         items.Add(new PathItem(PathData.Line(Map(new Vec2(0, f.WristY + OverrunMm)), Map(new Vec2(0, f.TipY - OverrunMm))), StrokeStyle.CenterLine));
 
         var gray = Rgb.Gray(70);
         items.Add(new TextItem(Map(new Vec2(0, f.WristY + OverrunMm + 2)), "手のひら", 3.0, TextAnchor.Middle, Bold: true));
-        items.Add(new TextItem(Map(new Vec2(f.FrontWidth + 1.5, (f.WristY + f.TipY) / 2)), "親指側", 2.4, TextAnchor.Start, gray));
+        items.Add(new TextItem(Map(new Vec2(f.FrontWidth + 4, f.WristY - f.Length * 0.12)), "親指側", 2.4, TextAnchor.Start, gray));
         items.Add(new TextItem(Map(new Vec2(-f.BackWidth, f.TipY - OverrunMm - 4)),
             $"長さ {F(f.Length)} mm × 幅 {F(f.FrontWidth + f.BackWidth)} mm（側面図の手）", 2.2, TextAnchor.Start, Rgb.Gray(80)));
     }

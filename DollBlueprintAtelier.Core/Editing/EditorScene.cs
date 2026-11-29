@@ -7,7 +7,7 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
-public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmOutline }
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, FingerBase, FingerTip }
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
@@ -35,6 +35,12 @@ public sealed class EditorScene
     public List<Handle> Handles { get; } = new();
     public double SideShift { get; }
     private IReadOnlySet<string> _hidden = new HashSet<string>();
+    private IReadOnlySet<string> _locked = new HashSet<string>();
+
+    /// <summary>Outline color of a locked part: still visible for judging proportions, clearly not editable.</summary>
+    public static readonly Rgb LockedColor = new(150, 165, 200);
+
+    private bool Editable(PartDefinition part) => !_locked.Contains(part.Id);
     public RectMm Bounds { get; }
 
     /// <summary>World y of the sole view's center line (below the side view's foot), or NaN without a foot.</summary>
@@ -63,10 +69,11 @@ public sealed class EditorScene
 
     public static double SideShiftFor(Blueprint bp) => Math.Round(bp.Params.TotalHeight * 0.4);
 
-    public static EditorScene Build(Blueprint bp) => Build(bp, new HashSet<string>());
+    public static EditorScene Build(Blueprint bp) => Build(bp, new HashSet<string>(), new HashSet<string>());
 
     /// <param name="hiddenParts">Ids of parts not shown (e.g. the arms, which cover the torso in the side view).</param>
-    public static EditorScene Build(Blueprint bp, IReadOnlySet<string> hiddenParts)
+    /// <param name="lockedParts">Ids of parts shown faintly without handles, so they cannot be grabbed (SPEC 5, D12).</param>
+    public static EditorScene Build(Blueprint bp, IReadOnlySet<string> hiddenParts, IReadOnlySet<string> lockedParts)
     {
         double h = bp.Params.TotalHeight;
         double shift = SideShiftFor(bp);
@@ -76,6 +83,7 @@ public sealed class EditorScene
         var scene = new EditorScene(shift, new RectMm(left - h * 0.1, -h - 10, right - left + h * 0.2, h + 20 + h * 0.13));
         scene.LinesRight = right;
         scene._hidden = hiddenParts;
+        scene._locked = lockedParts;
         scene.Populate(bp, left, right);
         return scene;
     }
@@ -158,6 +166,7 @@ public sealed class EditorScene
     private void AddPalmView(Blueprint bp)
     {
         if (HandGeometry.Frame(bp) is not { } f || bp.Palm.IsEmpty) return;
+        bool editable = Editable(PartCatalog.Hand);
         double h = bp.Params.TotalHeight;
         PalmCenterX = SideShift + h * 0.2;
         Vec2 Map(Vec2 palm) => new(PalmCenterX + palm.X, -palm.Y);
@@ -166,16 +175,26 @@ public sealed class EditorScene
         foreach (double y in new[] { f.WristY, f.TipY })
             Items.Add(new PathItem(PathData.Line(SideShift + f.AxisZ + f.FrontWidth, -y, PalmCenterX - f.BackWidth, -y), link));
 
-        var curve = HandGeometry.OutlineCurve(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
-        Items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), new StrokeStyle(2, ContourColor)));
+        var curve = HandGeometry.Outline(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
+        var stroke = editable ? new StrokeStyle(2, ContourColor) : new StrokeStyle(1.5, LockedColor);
+        Items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), stroke));
         var axis = new StrokeStyle(1, Rgb.Gray(170), new[] { 10.0, 3.0, 2.0, 3.0 });
         Items.Add(new PathItem(PathData.Line(Map(new Vec2(0, f.WristY + 5)), Map(new Vec2(0, f.TipY - 5))), axis));
         Items.Add(new TextItem(Map(new Vec2(0, f.WristY + 7)), "手のひら", 12, TextAnchor.Middle, Rgb.Gray(70), Bold: true));
-        Items.Add(new TextItem(Map(new Vec2(f.FrontWidth + 3, (f.WristY + f.TipY) / 2)), "親指側", 11, TextAnchor.Start, Rgb.Gray(90)));
+        Items.Add(new TextItem(Map(new Vec2(f.FrontWidth + 6, f.WristY - f.Length * 0.15)), "親指側", 11, TextAnchor.Start, Rgb.Gray(90)));
+        if (!editable) return;
 
-        var pts = HandGeometry.OutlinePoints(bp, f);
-        for (int i = 0; i < pts.Count; i++)
-            Handles.Add(new Handle(HandleKind.PalmOutline, Map(pts[i]), Index: i, View: ViewKind.Side));
+        var palmPoints = bp.Palm.PalmPoints.ToList();
+        for (int i = 0; i < palmPoints.Count; i++)
+            Handles.Add(new Handle(HandleKind.PalmPoint, Map(HandGeometry.OutlinePoint(f, palmPoints[i])), Index: i, View: ViewKind.Side));
+        var fingerLine = new StrokeStyle(1, Rgb.Gray(170), new[] { 2.0, 2.0 });
+        for (int i = 0; i < bp.Palm.Fingers.Count; i++)
+        {
+            var fs = HandGeometry.Shape(f, bp.Palm.Fingers[i]);
+            Items.Add(new PathItem(PathData.Line(Map(fs.Base), Map(fs.Tip)), fingerLine));
+            Handles.Add(new Handle(HandleKind.FingerBase, Map(fs.Base), Index: i, View: ViewKind.Side));
+            Handles.Add(new Handle(HandleKind.FingerTip, Map(fs.Tip), Index: i, View: ViewKind.Side));
+        }
     }
 
     /// <summary>
@@ -194,13 +213,15 @@ public sealed class EditorScene
             Items.Add(new PathItem(PathData.Line(SideShift + z, 0, SideShift + z, SoleCenterY + f.OuterWidth), link));
 
         var curve = FootGeometry.OutlineCurve(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
-        Items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), new StrokeStyle(2, ContourColor)));
+        Items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(),
+            Editable(PartCatalog.Foot) ? new StrokeStyle(2, ContourColor) : new StrokeStyle(1.5, LockedColor)));
         var axis = new StrokeStyle(1, Rgb.Gray(170), new[] { 10.0, 3.0, 2.0, 3.0 });
         Items.Add(new PathItem(PathData.Line(Map(new Vec2(f.HeelZ - 5, 0)), Map(new Vec2(f.ToeZ + 5, 0))), axis));
         Items.Add(new TextItem(Map(new Vec2(f.HeelZ - 7, 0)) + new Vec2(0, 4), "足裏", 12, TextAnchor.End, Rgb.Gray(70), Bold: true));
         Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, -f.InnerWidth)), "内側", 11, TextAnchor.Start, Rgb.Gray(90)));
         Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, f.OuterWidth)), "外側", 11, TextAnchor.Start, Rgb.Gray(90)));
 
+        if (!Editable(PartCatalog.Foot)) return;
         var pts = FootGeometry.OutlinePoints(bp, f);
         for (int i = 0; i < pts.Count; i++)
             Handles.Add(new Handle(HandleKind.SoleOutline, Map(pts[i]), Index: i, View: ViewKind.Side));
@@ -208,6 +229,8 @@ public sealed class EditorScene
 
     private void AddPart(Blueprint bp, PartDefinition part)
     {
+        bool editable = Editable(part);
+        var stroke = editable ? new StrokeStyle(2, ContourColor) : new StrokeStyle(1.5, LockedColor);
         foreach (var view in new[] { ViewKind.Front, ViewKind.Side })
         {
             if (BlueprintGeometry.Sides(bp, part, view) is null) continue;
@@ -218,18 +241,18 @@ public sealed class EditorScene
             {
                 sole = FootGeometry.ProfileCurve(bp, frame);
                 var prof = bp.FootSole.Profile;
-                for (int i = 0; i < prof.Count; i++)
+                for (int i = 0; i < prof.Count && editable; i++)
                 {
                     var q = FootGeometry.ProfilePoints(bp, frame)[i + 1];
                     Handles.Add(new Handle(HandleKind.SoleProfile, new Vec2(q.X + shift, -q.Y), Index: i, View: ViewKind.Side));
                 }
             }
-            Items.Add(new PathItem(Outline(bp, part, view, p => new Vec2(p.X + shift, -p.Y), sole), new StrokeStyle(2, ContourColor)));
+            Items.Add(new PathItem(Outline(bp, part, view, p => new Vec2(p.X + shift, -p.Y), sole), stroke));
             // A paired part's other side is shown mirrored in gray; a symmetric part already shows both halves
             if (view == ViewKind.Front && !part.Symmetric)
                 Items.Add(new PathItem(Outline(bp, part, view, p => new Vec2(-p.X, -p.Y)), new StrokeStyle(1, MirrorColor)));
 
-            foreach (var id in part.ContourIds)
+            foreach (var id in part.ContourIds.Where(_ => editable))
             {
                 var c = bp.Contours[id];
                 if (c.View != view) continue;
@@ -254,7 +277,7 @@ public sealed class EditorScene
             Items.Add(new PathItem(PathData.Line(e.CenterX - e.Width / 2 - 6, -y, x1, -y), style));
             Items.Add(new PathItem(PathData.Line(SideShift + e.CenterZ - e.Depth / 2 - 6, -y, z1, -y), style));
             Items.Add(new TextItem(new Vec2(z1 + 2, -y + 4), $"断面{s.Label}", 12, TextAnchor.Start, SectionColor));
-            Handles.Add(new Handle(HandleKind.Section, new Vec2(x1, -y), Index: i));
+            if (editable) Handles.Add(new Handle(HandleKind.Section, new Vec2(x1, -y), Index: i));
         }
     }
 

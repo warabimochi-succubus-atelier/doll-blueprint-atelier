@@ -64,7 +64,7 @@ public static class BlueprintGeometry
         var posCurve = Curve(bp, pos);
         if (view == ViewKind.Front && part.Symmetric)
         {
-            double axis = JointCenter(bp, part.TopJoint, ViewKind.Front).X;
+            double axis = JointCenter(bp, part.AxisJoint, ViewKind.Front).X;
             Vec2 M(Vec2 p) => new(2 * axis - p.X, p.Y);
             return (posCurve, posCurve.Select(b => new CubicBezier(M(b.P0), M(b.C1), M(b.C2), M(b.P1))).ToList());
         }
@@ -100,7 +100,7 @@ public static class BlueprintGeometry
     {
         double? outer = XAt(part.FrontOuter);
         double? inner = part.Symmetric
-            ? outer is { } o ? 2 * AxisAt(bp, part.AxisFrom, part.TopJoint, ViewKind.Front, y) - o : null
+            ? outer is { } o ? 2 * AxisAt(bp, part.AxisFrom, part.AxisTo, ViewKind.Front, y) - o : null
             : XAt(part.FrontInner);
         double? front = XAt(part.SideFront), back = XAt(part.SideBack);
         if (outer is null || inner is null || front is null || back is null) return null;

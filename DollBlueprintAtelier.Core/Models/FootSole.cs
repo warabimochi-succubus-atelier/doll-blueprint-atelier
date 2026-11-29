@@ -19,15 +19,55 @@ public sealed class FootSole
 }
 
 /// <summary>
-/// The palm shape (SPEC 6.3, D11): a mitten outline (four fingers together, the thumb apart) stored as fractions, so it
-/// stretches with the hand. U runs from the wrist (0) to the fingertips (1); S across the hand, positive toward the
-/// thumb (the side view's front), 1 = the side view's widest front side, −1 = its widest back side.
+/// The palm shape (SPEC 6.3, D11, D12): four palm points and five fingers, stored as fractions so the shape stretches
+/// with the hand. U runs from the wrist (0) to the fingertips (1); S across the hand, positive toward the thumb (the
+/// side view's front), 1 = the side view's widest front side, −1 = its widest back side.
 /// </summary>
 public sealed class PalmShape
 {
-    public List<ShapePoint> Outline { get; set; } = new();
+    public static readonly string[] FingerOrder = { "little", "ring", "middle", "index", "thumb" };
 
-    public bool IsEmpty => Outline.Count < 3;
+    /// <summary>Wrist, thumb side.</summary>
+    public ShapePoint WristThumb { get; set; } = new();
+    /// <summary>Wrist, little-finger side.</summary>
+    public ShapePoint WristLittle { get; set; } = new();
+    /// <summary>The palm's little-finger edge, between the wrist and the little finger.</summary>
+    public ShapePoint LittleEdge { get; set; } = new();
+    /// <summary>The web between the index finger and the thumb.</summary>
+    public ShapePoint Web { get; set; } = new();
+
+    /// <summary>The five fingers from the little finger to the thumb (<see cref="FingerOrder"/>).</summary>
+    public List<Finger> Fingers { get; set; } = new();
+
+    public bool IsEmpty => Fingers.Count != FingerOrder.Length;
+
+    public IEnumerable<ShapePoint> PalmPoints => new[] { WristLittle, LittleEdge, Web, WristThumb };
+}
+
+/// <summary>A finger of the palm shape (SPEC 6.3, D12).</summary>
+public sealed class Finger
+{
+    public string Id { get; set; } = "";
+    /// <summary>Base center along the hand (0 wrist, 1 fingertips).</summary>
+    public double U { get; set; }
+    /// <summary>Base center across the hand (as <see cref="PalmShape"/>).</summary>
+    public double S { get; set; }
+    /// <summary>Length as a fraction of the hand's length (wrist to fingertips).</summary>
+    public double Length { get; set; }
+    /// <summary>Width as a fraction of the hand's width (side view, front + back).</summary>
+    public double Width { get; set; }
+    /// <summary>Direction in degrees: 0 points to the fingertips, positive turns toward the thumb side.</summary>
+    public double Angle { get; set; }
+
+    public static string Japanese(string id) => id switch
+    {
+        "thumb" => "親指",
+        "index" => "人差し指",
+        "middle" => "中指",
+        "ring" => "薬指",
+        "little" => "小指",
+        _ => id,
+    };
 }
 
 /// <summary>A point of the side-view sole line.</summary>

@@ -51,10 +51,16 @@
                 <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
                            Text="基準線・関節・輪郭を初期値に戻します（元に戻すで取り消せます）。" />
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="表示するパーツ" />
-                <WrapPanel x:Name="PartVisibilityPanel" />
+                <TextBlock Style="{StaticResource SectionTitle}" Text="パーツの表示と編集" />
+                <Grid x:Name="PartVisibilityPanel">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="70" />
+                        <ColumnDefinition Width="60" />
+                        <ColumnDefinition Width="60" />
+                    </Grid.ColumnDefinitions>
+                </Grid>
                 <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
-                           Text="側面図では腕が胴体に重なるので、編集しないパーツを隠すと点が選びやすくなります（印刷には影響しません）。" />
+                           Text="「編集」を外すと、表示したまま点が出なくなります（胴と腕を見ながら胴だけ動かす、など）。表示と編集の設定は印刷には影響しません。" />
 
                 <TextBlock Style="{StaticResource SectionTitle}" Text="選択中" />
                 <TextBlock x:Name="SelectionTitle" TextWrapping="Wrap" />
@@ -77,6 +83,7 @@
                     </Grid.RowDefinitions>
                     <TextBlock Text="パーツ" VerticalAlignment="Center" />
                     <ComboBox x:Name="PartBox" Grid.Column="1" Margin="0,2">
+                        <ComboBoxItem Content="頭" Tag="head" />
                         <ComboBoxItem Content="胸" Tag="chest" />
                         <ComboBoxItem Content="腰" Tag="pelvis" />
                         <ComboBoxItem Content="上腕" Tag="upperarm" />

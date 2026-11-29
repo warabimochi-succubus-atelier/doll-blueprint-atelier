@@ -44,12 +44,36 @@ public partial class MainWindow : Window
         _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create("1/4", 6.5));
         _session.Changed += (_, _) => RefreshPanel();
         Canvas.Session = _session;
+        // One row per part: name, 表示 (shown), 編集 (editable). Locking keeps the outline visible without handles.
+        var header = new[] { "パーツ", "表示", "編集" };
+        PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
+        for (int c = 0; c < header.Length; c++)
+        {
+            var t = new TextBlock { Text = header[c], Foreground = System.Windows.Media.Brushes.Gray, FontSize = 11 };
+            Grid.SetColumn(t, c);
+            PartVisibilityPanel.Children.Add(t);
+        }
+        int row = 1;
         foreach (var part in PartCatalog.All)
         {
-            var box = new CheckBox { Content = part.Name, IsChecked = true, Margin = new Thickness(0, 2, 10, 2) };
+            PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
             string id = part.Id;
-            box.Click += (_, _) => _session.SetPartVisible(id, box.IsChecked == true);
-            PartVisibilityPanel.Children.Add(box);
+            var name = new TextBlock { Text = part.Name, VerticalAlignment = VerticalAlignment.Center };
+            var shown = new CheckBox { IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
+            var editable = new CheckBox { IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
+            shown.Click += (_, _) =>
+            {
+                _session.SetPartVisible(id, shown.IsChecked == true);
+                editable.IsEnabled = shown.IsChecked == true;
+            };
+            editable.Click += (_, _) => _session.SetPartEditable(id, editable.IsChecked == true);
+            foreach (var (el, col) in new (UIElement, int)[] { (name, 0), (shown, 1), (editable, 2) })
+            {
+                Grid.SetRow(el, row);
+                Grid.SetColumn(el, col);
+                PartVisibilityPanel.Children.Add(el);
+            }
+            row++;
         }
         Canvas.DragCompleted += (_, _) => Autosave();
         Canvas.FitError += (_, message) =>

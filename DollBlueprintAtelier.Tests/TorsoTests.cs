@@ -119,6 +119,6 @@ public class TorsoTests
         Assert.True(back.Joints.ContainsKey(JointId.Waist));
         Assert.True(back.Contours.ContainsKey(PartCatalog.Chest.FrontOuter));
         Assert.Equal(77, back.Contours[PartCatalog.Thigh.FrontOuter].Points[1].Offset);
-        Assert.Equal(18, back.Sections.Count);
+        Assert.Equal(21, back.Sections.Count);
     }
 }
