@@ -26,6 +26,8 @@ public enum JointId
     Hip,
     Knee,
     Ankle,
+    /// <summary>Between chest and hips (SPEC 11.1 D10).</summary>
+    Waist,
 }
 
 /// <summary>Which drawing a contour belongs to.</summary>
@@ -76,6 +78,7 @@ public static class Names
         JointId.Hip => "股関節",
         JointId.Knee => "膝関節",
         JointId.Ankle => "足首関節",
+        JointId.Waist => "ウエスト関節",
         _ => id.ToString(),
     };
 }

@@ -158,9 +158,7 @@ public sealed class EditorScene
     {
         foreach (var view in new[] { ViewKind.Front, ViewKind.Side })
         {
-            string posId = view == ViewKind.Front ? part.FrontOuter : part.SideFront;
-            string negId = view == ViewKind.Front ? part.FrontInner : part.SideBack;
-            if (!bp.Contours.TryGetValue(posId, out var pos) || !bp.Contours.TryGetValue(negId, out var neg)) continue;
+            if (BlueprintGeometry.Sides(bp, part, view) is null) continue;
             double shift = view == ViewKind.Side ? SideShift : 0;
 
             IReadOnlyList<CubicBezier>? sole = null;
@@ -174,16 +172,21 @@ public sealed class EditorScene
                     Handles.Add(new Handle(HandleKind.SoleProfile, new Vec2(q.X + shift, -q.Y), Index: i, View: ViewKind.Side));
                 }
             }
-            Items.Add(new PathItem(Outline(bp, pos, neg, p => new Vec2(p.X + shift, -p.Y), sole), new StrokeStyle(2, ContourColor)));
-            if (view == ViewKind.Front)
-                Items.Add(new PathItem(Outline(bp, pos, neg, p => new Vec2(-p.X, -p.Y)), new StrokeStyle(1, MirrorColor)));
+            Items.Add(new PathItem(Outline(bp, part, view, p => new Vec2(p.X + shift, -p.Y), sole), new StrokeStyle(2, ContourColor)));
+            // A paired part's other side is shown mirrored in gray; a symmetric part already shows both halves
+            if (view == ViewKind.Front && !part.Symmetric)
+                Items.Add(new PathItem(Outline(bp, part, view, p => new Vec2(-p.X, -p.Y)), new StrokeStyle(1, MirrorColor)));
 
-            foreach (var (id, c) in new[] { (posId, pos), (negId, neg) })
+            foreach (var id in part.ContourIds)
+            {
+                var c = bp.Contours[id];
+                if (c.View != view) continue;
                 for (int i = 0; i < c.Points.Count; i++)
                 {
                     var p = BlueprintGeometry.PointPosition(bp, c, c.Points[i]);
                     Handles.Add(new Handle(HandleKind.ControlPoint, new Vec2(p.X + shift, -p.Y), id, i, View: view));
                 }
+            }
         }
 
         // Section heights (gauge positions)
@@ -207,15 +210,11 @@ public sealed class EditorScene
     /// Closed outline: positive side upward, across the top, negative side downward, then back along
     /// <paramref name="bottom"/> (a curved sole, from the negative side's end to the positive side's) or a straight line.
     /// </summary>
-    internal static PathData Outline(Blueprint bp, Contour pos, Contour neg, Func<Vec2, Vec2> map,
+    private static PathData Outline(Blueprint bp, PartDefinition part, ViewKind view, Func<Vec2, Vec2> map,
         IReadOnlyList<CubicBezier>? bottom = null)
     {
-        CubicBezier M(CubicBezier q) => new(map(q.P0), map(q.C1), map(q.C2), map(q.P1));
-        var a = BlueprintGeometry.Curve(bp, pos).Select(M);
-        var b = BlueprintGeometry.Curve(bp, neg).Reverse().Select(q => new CubicBezier(map(q.P1), map(q.C2), map(q.C1), map(q.P0)));
-        var path = new PathData().AppendBeziers(a, false).AppendBeziers(b, true);
-        if (bottom is not null) path.AppendBeziers(bottom.Select(M), true);
-        return path.Close();
+        var loop = BlueprintGeometry.OutlineLoop(bp, part, view, bottom) ?? new List<CubicBezier>();
+        return new PathData().AppendBeziers(loop.Select(q => new CubicBezier(map(q.P0), map(q.C1), map(q.C2), map(q.P1))), false).Close();
     }
 
     internal static string F(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);

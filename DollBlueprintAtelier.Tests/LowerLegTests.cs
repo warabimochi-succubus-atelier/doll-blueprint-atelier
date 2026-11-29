@@ -23,7 +23,7 @@ public class LowerLegTests
         foreach (var part in PartCatalog.All)
             foreach (var id in part.ContourIds)
                 Assert.True(bp.Contours.ContainsKey(id), id);
-        Assert.Equal(new[] { "A", "B", "C", "D", "E", "F" }, bp.Sections.Select(s => s.Label));
+        Assert.Equal(new[] { "G", "H", "I", "J", "K", "L", "A", "B", "C", "D", "E", "F" }, bp.Sections.Select(s => s.Label));
         Assert.DoesNotContain(bp.Sections, s => s.Part == "foot");
     }
 
@@ -82,11 +82,15 @@ public class LowerLegTests
     {
         var bp = BlueprintGenerator.Create("1/4", 6.5);
         var pages = OutputDocument.ForParts(bp, PartCatalog.All, Date);
-        // thigh template + gauges, shin template + gauges, foot template
-        Assert.Equal(5, pages.Count);
+        // chest, hips, thigh, shin: template + gauges each; foot: template only
+        Assert.Equal(9, pages.Count);
         var titles = pages.Select(p => p.Items.OfType<TextItem>().First().Text).ToList();
-        Assert.Equal(new[] { "太もも 型紙（正面・側面）", "太もも 断面ゲージ", "すね 型紙（正面・側面）", "すね 断面ゲージ", "足 型紙（正面・側面）" }, titles);
-        Assert.Contains("ページ 5/5", pages[4].Items.OfType<TextItem>().Select(t => t.Text));
+        Assert.Equal(new[]
+        {
+            "胸 型紙（正面・側面）", "胸 断面ゲージ", "腰 型紙（正面・側面）", "腰 断面ゲージ",
+            "太もも 型紙（正面・側面）", "太もも 断面ゲージ", "すね 型紙（正面・側面）", "すね 断面ゲージ", "足 型紙（正面・側面）",
+        }, titles);
+        Assert.Contains("ページ 9/9", pages[8].Items.OfType<TextItem>().Select(t => t.Text));
     }
 
     [Fact]
@@ -99,13 +103,13 @@ public class LowerLegTests
         foreach (var id in PartCatalog.Shin.ContourIds.Concat(PartCatalog.Foot.ContourIds)) contours.Remove(id);
         var sections = json["sections"]!.AsArray();
         for (int i = sections.Count - 1; i >= 0; i--)
-            if ((string)sections[i]!["part"]! != "thigh") sections.RemoveAt(i);
+            if ((string)sections[i]!["part"]! is "shin" or "foot") sections.RemoveAt(i);
 
         var back = BlueprintJson.Deserialize(json.ToJsonString());
         Assert.Equal(99, back.Contours[PartCatalog.Thigh.FrontOuter].Points[2].Offset);
         Assert.True(back.Contours.ContainsKey(PartCatalog.Shin.SideBack));
         Assert.True(back.Contours.ContainsKey(PartCatalog.Foot.SideFront));
-        Assert.Equal(6, back.Sections.Count);
+        Assert.Equal(12, back.Sections.Count);
     }
 
     [Fact]

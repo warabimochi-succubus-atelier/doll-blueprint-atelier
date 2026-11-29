@@ -52,12 +52,56 @@ public static class BlueprintGeometry
 
     public static List<Vec2> Sampled(Blueprint bp, Contour c, int steps = 48) => CatmullRom.Sample(ControlPositions(bp, c), steps);
 
+    /// <summary>
+    /// The two sides of a part in a view, as Béziers from bottom to top in view space: (positive side, negative side).
+    /// For a symmetric part's front view the negative side is the positive one mirrored about the body's center line.
+    /// Null when the part's contours are missing.
+    /// </summary>
+    public static (IReadOnlyList<CubicBezier> Pos, IReadOnlyList<CubicBezier> Neg)? Sides(Blueprint bp, PartDefinition part, ViewKind view)
+    {
+        string posId = view == ViewKind.Front ? part.FrontOuter : part.SideFront;
+        if (!bp.Contours.TryGetValue(posId, out var pos)) return null;
+        var posCurve = Curve(bp, pos);
+        if (view == ViewKind.Front && part.Symmetric)
+        {
+            double axis = JointCenter(bp, part.TopJoint, ViewKind.Front).X;
+            Vec2 M(Vec2 p) => new(2 * axis - p.X, p.Y);
+            return (posCurve, posCurve.Select(b => new CubicBezier(M(b.P0), M(b.C1), M(b.C2), M(b.P1))).ToList());
+        }
+        string negId = view == ViewKind.Front ? part.FrontInner : part.SideBack;
+        if (!bp.Contours.TryGetValue(negId, out var neg)) return null;
+        return (posCurve, Curve(bp, neg));
+    }
+
+    /// <summary>
+    /// The closed outline of a part in a view (view space): positive side upward, across the top, negative side
+    /// downward, then back along <paramref name="bottom"/> (the foot's curved sole) or a straight line.
+    /// </summary>
+    public static List<CubicBezier>? OutlineLoop(Blueprint bp, PartDefinition part, ViewKind view, IReadOnlyList<CubicBezier>? bottom = null)
+    {
+        if (Sides(bp, part, view) is not { } s) return null;
+        var loop = new List<CubicBezier>(s.Pos);
+        var top = s.Pos[^1].P1;
+        var negTop = s.Neg[^1].P1;
+        loop.Add(Line(top, negTop));
+        loop.AddRange(s.Neg.Reverse().Select(b => new CubicBezier(b.P1, b.C2, b.C1, b.P0)));
+        var negBottom = s.Neg[0].P0;
+        if (bottom is { Count: > 0 }) loop.AddRange(bottom);
+        else loop.Add(Line(negBottom, s.Pos[0].P0));
+        return loop;
+    }
+
+    private static CubicBezier Line(Vec2 a, Vec2 b) => new(a, Vec2.Lerp(a, b, 1 / 3.0), Vec2.Lerp(a, b, 2 / 3.0), b);
+
     public static double SectionY(Blueprint bp, Section s) => bp.Y(s.From) + (bp.Y(s.To) - bp.Y(s.From)) * s.T;
 
     /// <summary>The ellipse of a part at height y, or null when a contour does not reach that height.</summary>
     public static SectionEllipse? SectionAt(Blueprint bp, PartDefinition part, double y)
     {
-        double? outer = XAt(part.FrontOuter), inner = XAt(part.FrontInner);
+        double? outer = XAt(part.FrontOuter);
+        double? inner = part.Symmetric
+            ? outer is { } o ? 2 * AxisAt(bp, part.AxisFrom, part.TopJoint, ViewKind.Front, y) - o : null
+            : XAt(part.FrontInner);
         double? front = XAt(part.SideFront), back = XAt(part.SideBack);
         if (outer is null || inner is null || front is null || back is null) return null;
         return new SectionEllipse(

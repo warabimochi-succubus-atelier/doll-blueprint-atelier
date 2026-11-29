@@ -42,18 +42,7 @@ public static class BlueprintGenerator
             bp.Landmarks[id] = Round(chin * f);
 
         bp.Joints = new Dictionary<JointId, Joint>();
-        foreach (var (id, r) in ProportionTable.Joints)
-        {
-            bp.Joints[id] = new Joint
-            {
-                Paired = r.Paired,
-                Landmark = r.Landmark,
-                YOffset = Round(r.YOffset * total),
-                Diameter = Round(r.Diameter * total),
-                X = Round(r.X * total),
-                Z = Round(r.Z * total),
-            };
-        }
+        foreach (var (id, r) in ProportionTable.Joints) bp.Joints[id] = NewJoint(r, total);
 
         bp.Contours = new Dictionary<string, Contour>();
         bp.Sections = new List<Section>();
@@ -76,6 +65,13 @@ public static class BlueprintGenerator
     public static bool EnsureParts(Blueprint bp)
     {
         bool added = false;
+        // Joints added in later versions (e.g. the waist joint of the torso)
+        foreach (var (id, r) in ProportionTable.Joints)
+        {
+            if (bp.Joints.ContainsKey(id)) continue;
+            bp.Joints[id] = NewJoint(r, bp.Params.TotalHeight);
+            added = true;
+        }
         foreach (var part in PartCatalog.All)
         {
             if (part.ContourIds.All(bp.Contours.ContainsKey)) continue;
@@ -101,14 +97,15 @@ public static class BlueprintGenerator
         var c = new Dictionary<string, Contour>
         {
             [part.FrontOuter] = NewContour(ViewKind.Front, ContourSide.Positive, part),
-            [part.FrontInner] = NewContour(ViewKind.Front, ContourSide.Negative, part),
             [part.SideFront] = NewContour(ViewKind.Side, ContourSide.Positive, part),
             [part.SideBack] = NewContour(ViewKind.Side, ContourSide.Negative, part),
         };
+        // A symmetric part has no inner front contour: it is the mirror of the outer one
+        if (!part.Symmetric) c[part.FrontInner] = NewContour(ViewKind.Front, ContourSide.Negative, part);
         foreach (var row in rows)
         {
             Add(part.FrontOuter, row.T, row.FrontOuter);
-            Add(part.FrontInner, row.T, row.FrontInner);
+            if (!part.Symmetric) Add(part.FrontInner, row.T, row.FrontInner);
             Add(part.SideFront, row.T, row.SideFront);
             Add(part.SideBack, row.T, row.SideBack);
         }
@@ -120,6 +117,16 @@ public static class BlueprintGenerator
         void Add(string contourId, double t, double ratio) =>
             c[contourId].Points.Add(new ControlPoint(part.Bottom, part.Top, t, Round(ratio * total)));
     }
+
+    private static Joint NewJoint(ProportionTable.JointRatio r, double total) => new()
+    {
+        Paired = r.Paired,
+        Landmark = r.Landmark,
+        YOffset = Round(r.YOffset * total),
+        Diameter = Round(r.Diameter * total),
+        X = Round(r.X * total),
+        Z = Round(r.Z * total),
+    };
 
     private static Contour NewContour(ViewKind view, ContourSide side, PartDefinition part) => new()
     {

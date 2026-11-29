@@ -71,6 +71,8 @@ public static class PartSheetBuilder
         var notes = new List<string>();
         if (part.Paired)
             notes.Add("左右共通：左側（人形の左）を出力しています。反対側は型紙を裏返して使ってください。");
+        if (part.Symmetric)
+            notes.Add("左右対称のパーツです。全体を出力しています（右半分を編集し、左半分は反転）。点線の円は肩・股関節などの位置です。");
         string axis = part.BottomJoint is null ? "関節の中心を通る鉛直線" : "関節の中心を結ぶ軸";
         notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
         if (part == PartCatalog.Foot)
@@ -87,9 +89,7 @@ public static class PartSheetBuilder
 
     private static void DrawView(List<DrawItem> items, Blueprint bp, PartDefinition part, ViewKind view, Func<Vec2, Vec2> map)
     {
-        string posId = view == ViewKind.Front ? part.FrontOuter : part.SideFront;
-        string negId = view == ViewKind.Front ? part.FrontInner : part.SideBack;
-        if (!bp.Contours.TryGetValue(posId, out var pos) || !bp.Contours.TryGetValue(negId, out var neg)) return;
+        if (BlueprintGeometry.Sides(bp, part, view) is not { } sides) return;
 
         // Joint circles (behind the outline) with their diameter
         foreach (var jid in part.Joints)
@@ -101,15 +101,26 @@ public static class PartSheetBuilder
                 .MoveTo(c + new Vec2(0, -1.5)).LineTo(c + new Vec2(0, 1.5)), new StrokeStyle(0.15, Rgb.Gray(60))));
         }
 
-        // Closed cut outline: positive side upward, across the top, negative side downward, across the bottom
-        var posCurve = BlueprintGeometry.Curve(bp, pos).Select(b => MapBezier(b, map)).ToList();
-        var negCurve = BlueprintGeometry.Curve(bp, neg).Select(b => MapBezier(b, map)).Reverse()
-            .Select(b => new CubicBezier(b.P1, b.C2, b.C1, b.P0)).ToList();
-        var outline = new PathData().AppendBeziers(posCurve, continueFigure: false).AppendBeziers(negCurve, continueFigure: true);
-        // The foot's side view closes along the curved sole (heel end to toe end) instead of a straight line (D9)
-        if (part == PartCatalog.Foot && view == ViewKind.Side && FootGeometry.Frame(bp) is { } frame)
-            outline.AppendBeziers(FootGeometry.ProfileCurve(bp, frame).Select(b => MapBezier(b, map)), continueFigure: true);
-        outline.Close();
+        // Other joints on the part (shoulders on the chest, hips on the hips), on both sides of a symmetric part
+        foreach (var jid in part.OtherJoints)
+        {
+            if (!bp.Joints.TryGetValue(jid, out var j)) continue;
+            var center = BlueprintGeometry.JointCenter(bp, jid, view);
+            var centers = view == ViewKind.Front && part.Symmetric && j.Paired
+                ? new[] { center, new Vec2(-center.X, center.Y) }
+                : new[] { center };
+            foreach (var c0 in centers)
+                items.Add(new PathItem(PathData.Circle(map(c0), j.Diameter / 2), new StrokeStyle(0.15, Rgb.Gray(140), new[] { 1.0, 0.8 })));
+            var lc = map(centers[0]);
+            items.Add(new TextItem(lc + new Vec2(j.Diameter / 2 + 1.5, -j.Diameter / 2 - 0.5), $"{Names.Japanese(jid)} φ{F(j.Diameter)}", 2.1, TextAnchor.Start, Rgb.Gray(90)));
+        }
+
+        // Closed cut outline. The foot's side view closes along the curved sole instead of a straight line (D9).
+        IReadOnlyList<CubicBezier>? sole = part == PartCatalog.Foot && view == ViewKind.Side && FootGeometry.Frame(bp) is { } frame
+            ? FootGeometry.ProfileCurve(bp, frame)
+            : null;
+        var loop = BlueprintGeometry.OutlineLoop(bp, part, view, sole)!;
+        var outline = new PathData().AppendBeziers(loop.Select(b => MapBezier(b, map)), continueFigure: false).Close();
         items.Add(new PathItem(outline, StrokeStyle.Cut));
 
         // Axis center line through the joint centers, a little past both ends. A part ending at the sole (the foot)
@@ -135,16 +146,17 @@ public static class PartSheetBuilder
         }
 
         // Which side is which
-        var mid = BlueprintGeometry.Sampled(bp, pos);
-        var midNeg = BlueprintGeometry.Sampled(bp, neg);
+        var mid = Sample(sides.Pos);
+        var midNeg = Sample(sides.Neg);
         if (mid.Count > 0 && midNeg.Count > 0)
         {
             // At the height farthest from every section line, so the labels do not run into "断面…"
             var sectionYs = bp.Sections.Where(s => s.Part == part.Id).Select(s => BlueprintGeometry.SectionY(bp, s)).ToList();
             var p = map(LabelPoint(mid, sectionYs));
             var n = map(LabelPoint(midNeg, sectionYs));
-            string posLabel = view == ViewKind.Front ? "外側" : "前";
-            string negLabel = view == ViewKind.Front ? "内側" : "後";
+            // Front view of a symmetric part: the right half of the drawing is the doll's left
+            string posLabel = view == ViewKind.Side ? "前" : part.Symmetric ? "人形の左" : "外側";
+            string negLabel = view == ViewKind.Side ? "後" : part.Symmetric ? "人形の右" : "内側";
             items.Add(new TextItem(p + new Vec2(2, 1), posLabel, 2.6, TextAnchor.Start, Rgb.Gray(70)));
             items.Add(new TextItem(n + new Vec2(-2, 1), negLabel, 2.6, TextAnchor.End, Rgb.Gray(70)));
         }
@@ -202,9 +214,11 @@ public static class PartSheetBuilder
     public static RectMm ViewBounds(Blueprint bp, PartDefinition part, ViewKind view)
     {
         var pts = new List<Vec2>();
-        foreach (var id in part.ContourIds)
-            if (bp.Contours.TryGetValue(id, out var c) && c.View == view)
-                pts.AddRange(BlueprintGeometry.Sampled(bp, c));
+        if (BlueprintGeometry.Sides(bp, part, view) is { } sides)
+        {
+            pts.AddRange(Sample(sides.Pos));
+            pts.AddRange(Sample(sides.Neg));
+        }
         foreach (var jid in part.Joints)
         {
             var c = BlueprintGeometry.JointCenter(bp, jid, view);
@@ -213,6 +227,17 @@ public static class PartSheetBuilder
             pts.Add(c + new Vec2(r, r));
         }
         return RectMm.FromPoints(pts);
+    }
+
+    /// <summary>Points along Béziers (for bounds and label positions).</summary>
+    private static List<Vec2> Sample(IReadOnlyList<CubicBezier> curve)
+    {
+        var pts = new List<Vec2>();
+        if (curve.Count == 0) return pts;
+        pts.Add(curve[0].P0);
+        foreach (var b in curve)
+            for (int i = 1; i <= 24; i++) pts.Add(b.At(i / 24.0));
+        return pts;
     }
 
     private static CubicBezier MapBezier(CubicBezier b, Func<Vec2, Vec2> map) => new(map(b.P0), map(b.C1), map(b.C2), map(b.P1));

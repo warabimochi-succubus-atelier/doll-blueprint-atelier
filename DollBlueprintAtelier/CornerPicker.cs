@@ -138,13 +138,22 @@ public sealed class CornerPicker : FrameworkElement
         ReleaseMouseCapture();
     }
 
+    /// <summary>Same as the editor: wheel / two-finger swipe pans, Ctrl+wheel / pinch zooms.</summary>
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         var pos = e.GetPosition(this);
-        var img = ToImage(pos);
-        _scale = Math.Clamp(_scale * (e.Delta > 0 ? 1.15 : 1 / 1.15), 0.02, 20);
-        _offset = new Vector(pos.X - img.X * _scale, pos.Y - img.Y * _scale);
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            var img = ToImage(pos);
+            _scale = Math.Clamp(_scale * Math.Pow(1.15, e.Delta / 120.0), 0.02, 20);
+            _offset = new Vector(pos.X - img.X * _scale, pos.Y - img.Y * _scale);
+        }
+        else if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            _offset += new Vector(e.Delta * 0.5, 0);
+        else
+            _offset += new Vector(0, e.Delta * 0.5);
         InvalidateVisual();
+        e.Handled = true;
     }
 
     private int Nearest(Point screen)

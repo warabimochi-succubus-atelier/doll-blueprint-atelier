@@ -403,14 +403,62 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
+    /// <summary>
+    /// Wheel (a touchpad's two-finger swipe) pans; Shift+wheel pans sideways; Ctrl+wheel (a touchpad pinch, which
+    /// Windows sends as Ctrl+wheel) zooms around the cursor (SPEC 5, 11.1 D10).
+    /// </summary>
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         var pos = e.GetPosition(this);
-        var world = ToWorld(pos);
-        double factor = e.Delta > 0 ? 1.15 : 1 / 1.15;
-        _scale = Math.Clamp(_scale * factor, 0.2, 60);
-        _offset = new Vector(pos.X - world.X * _scale, pos.Y - world.Y * _scale);
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            var world = ToWorld(pos);
+            // Small steps follow a pinch smoothly; a mouse notch (120) zooms by about 15 %
+            double factor = Math.Pow(1.15, e.Delta / 120.0);
+            _scale = Math.Clamp(_scale * factor, 0.2, 60);
+            _offset = new Vector(pos.X - world.X * _scale, pos.Y - world.Y * _scale);
+        }
+        else if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            _offset += new Vector(e.Delta * WheelPanPixels, 0);
+        else
+            _offset += new Vector(0, e.Delta * WheelPanPixels);
         InvalidateVisual();
         e.Handled = true;
+    }
+
+    /// <summary>Screen pixels panned per wheel unit (a mouse notch of 120 moves 60 px).</summary>
+    private const double WheelPanPixels = 0.5;
+
+    private System.Windows.Interop.HwndSource? _hwnd;
+
+    protected override void OnVisualParentChanged(DependencyObject oldParent)
+    {
+        base.OnVisualParentChanged(oldParent);
+        Loaded -= HookHorizontalWheel;
+        Loaded += HookHorizontalWheel;
+    }
+
+    /// <summary>
+    /// WPF has no event for the horizontal wheel (WM_MOUSEHWHEEL), which a touchpad sends for a sideways two-finger
+    /// swipe; listen for it on the window.
+    /// </summary>
+    private void HookHorizontalWheel(object? sender, RoutedEventArgs e)
+    {
+        if (_hwnd is not null) return;
+        _hwnd = PresentationSource.FromVisual(this) as System.Windows.Interop.HwndSource;
+        _hwnd?.AddHook(WndProc);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int WM_MOUSEHWHEEL = 0x020E;
+        if (msg == WM_MOUSEHWHEEL && IsMouseOver)
+        {
+            int delta = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
+            _offset -= new Vector(delta * WheelPanPixels, 0);
+            InvalidateVisual();
+            handled = true;
+        }
+        return IntPtr.Zero;
     }
 }
