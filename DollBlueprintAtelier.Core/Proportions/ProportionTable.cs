@@ -88,6 +88,38 @@ public static class ProportionTable
         },
     };
 
+    /// <summary>
+    /// Side-view sole line between the heel end (u = 0) and the toe end (u = 1): lift above the sole line as a fraction
+    /// of the total height. The heel and the ball of the foot stay on the floor; the arch rises between them.
+    /// </summary>
+    public static readonly IReadOnlyList<(double U, double Lift)> SoleProfile = new[]
+    {
+        (0.22, 0.0),
+        (0.48, 0.009),
+        (0.72, 0.0),
+    };
+
+    /// <summary>
+    /// Sole outline seen from below, once around from the heel along the outer side to the toe and back along the inner
+    /// side: u along the foot (0 heel, 1 toe tip), s across it (1 = widest outer side of the front view, −1 = widest
+    /// inner side). Widest at the ball of the foot, narrow at the inner arch, the big toe furthest forward.
+    /// </summary>
+    public static readonly IReadOnlyList<(double U, double S)> SoleOutline = new[]
+    {
+        (0.00, 0.00),
+        (0.06, 0.50),
+        (0.30, 0.60),
+        (0.68, 0.95),
+        (0.86, 0.75),
+        (0.97, 0.20),
+        (1.00, -0.40),
+        (0.93, -0.88),
+        (0.72, -1.00),
+        (0.48, -0.55),
+        (0.20, -0.62),
+        (0.05, -0.42),
+    };
+
     /// <summary>Default gauge heights per part (t from the part's bottom line). Labels run on across parts.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<(string Label, double T)>> Sections =
         new Dictionary<string, IReadOnlyList<(string Label, double T)>>

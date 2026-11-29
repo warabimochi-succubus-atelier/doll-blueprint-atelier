@@ -70,7 +70,7 @@ public static class PartCatalog
         Bottom: LandmarkId.Sole, Top: LandmarkId.Ankle,
         BottomJoint: null, TopJoint: JointId.Ankle,
         Paired: true,
-        CutNote: "上端は足首関節の中心で切り、下端は平らな足裏です。");
+        CutNote: "上端は足首関節の中心、下端は足裏です。");
 
     public static readonly IReadOnlyList<PartDefinition> All = new[] { Thigh, Shin, Foot };
 

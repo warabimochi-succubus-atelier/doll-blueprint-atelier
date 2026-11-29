@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Windows;
@@ -115,17 +116,14 @@ public static class PdfExporter
         }
     }
 
-    private static readonly Dictionary<(string, double, bool), (string Path, double Width, double Baseline)> GlyphCache = new();
+    /// <summary>Glyph outlines by text, size and weight; shared by exports that may run at the same time.</summary>
+    private static readonly ConcurrentDictionary<(string, double, bool), (string Path, double Width, double Baseline)> GlyphCache = new();
 
     private static void WriteText(StringBuilder sb, TextItem t)
     {
         if (string.IsNullOrWhiteSpace(t.Text)) return;
         var key = (t.Text, t.SizeMm, t.Bold);
-        if (!GlyphCache.TryGetValue(key, out var glyphs))
-        {
-            glyphs = BuildGlyphs(t.Text, t.SizeMm, t.Bold);
-            GlyphCache[key] = glyphs;
-        }
+        var glyphs = GlyphCache.GetOrAdd(key, k => BuildGlyphs(k.Item1, k.Item2, k.Item3));
         double x = t.Anchor switch
         {
             TextAnchor.Middle => t.Position.X - glyphs.Width / 2,

@@ -86,6 +86,8 @@ public sealed class BlueprintCanvas : FrameworkElement
             switch (h.Kind)
             {
                 case HandleKind.ControlPoint:
+                case HandleKind.SoleProfile:
+                case HandleKind.SoleOutline:
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
                         new Pen(new SolidColorBrush(Color.FromRgb(30, 70, 160)), 1.5), p, HandleRadiusPx, HandleRadiusPx);
                     break;
