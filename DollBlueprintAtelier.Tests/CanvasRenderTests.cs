@@ -25,6 +25,9 @@ public class CanvasRenderTests
                 canvas.Session = session;
                 canvas.FitToView();
                 session.Select(session.Scene.Handles.First(h => h.Kind == HandleKind.ControlPoint));
+                // The arms shown faintly (locked), as when adjusting the torso while judging the balance
+                session.SetPartEditable("upperarm", false);
+                session.SetPartEditable("forearm", false);
                 canvas.UpdateLayout();
                 var bmp = new RenderTargetBitmap(1000, 800, 96, 96, PixelFormats.Pbgra32);
                 bmp.Render(canvas);

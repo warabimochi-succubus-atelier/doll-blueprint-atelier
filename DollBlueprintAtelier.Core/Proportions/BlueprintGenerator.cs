@@ -54,7 +54,13 @@ public static class BlueprintGenerator
     /// <summary>Default palm shape (D11).</summary>
     public static PalmShape DefaultPalm() => new()
     {
-        Outline = ProportionTable.PalmOutline.Select(p => new ShapePoint(p.U, p.S)).ToList(),
+        WristThumb = new ShapePoint(ProportionTable.PalmWristThumb.U, ProportionTable.PalmWristThumb.S),
+        WristLittle = new ShapePoint(ProportionTable.PalmWristLittle.U, ProportionTable.PalmWristLittle.S),
+        LittleEdge = new ShapePoint(ProportionTable.PalmLittleEdge.U, ProportionTable.PalmLittleEdge.S),
+        Web = new ShapePoint(ProportionTable.PalmWeb.U, ProportionTable.PalmWeb.S),
+        Fingers = ProportionTable.Fingers
+            .Select(x => new Finger { Id = x.Id, U = x.U, S = x.S, Length = x.Length, Width = x.Width, Angle = x.Angle })
+            .ToList(),
     };
 
     /// <summary>Default curved sole and sole outline (SPEC 6.3, D9).</summary>
@@ -88,6 +94,7 @@ public static class BlueprintGenerator
             AddPartDefaults(bp, part);
             added = true;
         }
+        // Files saved with the earlier mitten palm (D11) have no fingers: they get the five-finger default (D12)
         // Files saved before the sole outline existed have an empty one
         if (bp.FootSole is null || bp.FootSole.IsEmpty)
         {
@@ -177,7 +184,7 @@ public static class BlueprintGenerator
         View = view,
         Side = side,
         AxisFrom = part.AxisFrom,
-        AxisTo = part.TopJoint,
+        AxisTo = part.AxisTo,
     };
 
     /// <summary>Starting values are kept to 0.1 mm so the JSON stays readable.</summary>

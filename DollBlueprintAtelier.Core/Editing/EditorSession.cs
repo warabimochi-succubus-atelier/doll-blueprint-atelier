@@ -29,7 +29,7 @@ public sealed class EditorSession
     public EditorSession(Blueprint blueprint)
     {
         Blueprint = blueprint;
-        Scene = EditorScene.Build(blueprint, _hiddenParts);
+        Scene = EditorScene.Build(blueprint, _hiddenParts, _lockedParts);
     }
 
     public Blueprint Blueprint { get; private set; }
@@ -154,12 +154,33 @@ public sealed class EditorSession
                 p.Lift = Math.Max(0, y - bp.Y(LandmarkId.Sole));
                 break;
             }
-            case HandleKind.PalmOutline when HandGeometry.Frame(bp) is { } hf && !double.IsNaN(Scene.PalmCenterX):
+            case HandleKind.PalmPoint when HandGeometry.Frame(bp) is { } hf && !double.IsNaN(Scene.PalmCenterX):
             {
                 var frac = HandGeometry.OutlineFraction(hf, new Vec2(world.X - Scene.PalmCenterX, -world.Y));
-                var p = bp.Palm.Outline[h.Index];
+                var p = bp.Palm.PalmPoints.ElementAt(h.Index);
                 p.U = frac.U;
                 p.S = frac.S;
+                break;
+            }
+            case HandleKind.FingerBase when HandGeometry.Frame(bp) is { } hf && !double.IsNaN(Scene.PalmCenterX):
+            {
+                var frac = HandGeometry.OutlineFraction(hf, new Vec2(world.X - Scene.PalmCenterX, -world.Y));
+                var fg = bp.Palm.Fingers[h.Index];
+                fg.U = frac.U;
+                fg.S = frac.S;
+                break;
+            }
+            case HandleKind.FingerTip when HandGeometry.Frame(bp) is { } hf && !double.IsNaN(Scene.PalmCenterX):
+            {
+                // The tip sets the length and the direction; the base stays
+                var fg = bp.Palm.Fingers[h.Index];
+                var b = HandGeometry.Shape(hf, fg).Base;
+                var v = new Vec2(world.X - Scene.PalmCenterX, -world.Y) - b;
+                if (v.Length > 0.5)
+                {
+                    fg.Length = Math.Clamp(v.Length / Math.Max(hf.Length, 1e-6), 0.05, 1.5);
+                    fg.Angle = Math.Clamp(Math.Atan2(v.X, -v.Y) * 180 / Math.PI, -90, 90);
+                }
                 break;
             }
             case HandleKind.SoleOutline when FootGeometry.Frame(bp) is { } f && !double.IsNaN(Scene.SoleCenterY):
@@ -246,13 +267,26 @@ public sealed class EditorSession
                     Value("足裏の線からの持ち上がり", "mm", () => p.Lift, v => p.Lift = Math.Max(0, v)),
                 };
             }
-            case HandleKind.PalmOutline:
+            case HandleKind.PalmPoint:
             {
-                var p = bp.Palm.Outline[h.Index];
+                var p = bp.Palm.PalmPoints.ElementAt(h.Index);
                 return new[]
                 {
                     Value("長さ方向の位置（手首 0〜指先 100）", "%", () => p.U * 100, v => p.U = Math.Clamp(v / 100, 0, 1)),
-                    Value("幅の割合（親指側＋・小指側−、側面図の一番広いところが 100）", "%", () => p.S * 100, v => p.S = Math.Clamp(v / 100, -1, 1)),
+                    Value("幅の割合（親指側＋・小指側−）", "%", () => p.S * 100, v => p.S = Math.Clamp(v / 100, -1, 1)),
+                };
+            }
+            case HandleKind.FingerBase:
+            case HandleKind.FingerTip:
+            {
+                var fg = bp.Palm.Fingers[h.Index];
+                return new[]
+                {
+                    Value("長さ（手首〜指先に対して）", "%", () => fg.Length * 100, v => fg.Length = Math.Clamp(v / 100, 0.05, 1.5)),
+                    Value("太さ（手の幅に対して）", "%", () => fg.Width * 100, v => fg.Width = Math.Clamp(v / 100, 0.02, 0.6)),
+                    Value("向き（＋で親指側へ）", "°", () => fg.Angle, v => fg.Angle = Math.Clamp(v, -90, 90)),
+                    Value("付け根の位置（手首 0〜指先 100）", "%", () => fg.U * 100, v => fg.U = Math.Clamp(v / 100, 0, 1)),
+                    Value("付け根の横位置（親指側＋・小指側−）", "%", () => fg.S * 100, v => fg.S = Math.Clamp(v / 100, -1, 1)),
                 };
             }
             case HandleKind.SoleOutline:
@@ -281,10 +315,20 @@ public sealed class EditorSession
             HandleKind.Section => $"断面{Blueprint.Sections[h.Index].Label} の高さ",
             HandleKind.SoleProfile => $"足裏の線（側面） {h.Index + 1} 番目",
             HandleKind.SoleOutline => $"足裏の形 {h.Index + 1} 番目（長さは側面図、幅は正面図に合わせて伸び縮み）",
-            HandleKind.PalmOutline => $"手のひらの形 {h.Index + 1} 番目（長さは手首〜指先、幅は側面図の手に合わせて伸び縮み）",
+            HandleKind.PalmPoint => $"手のひら：{PalmPointName(h.Index)}（長さは手首〜指先、幅は側面図の手に合わせて伸び縮み）",
+            HandleKind.FingerBase => $"{Finger.Japanese(Blueprint.Palm.Fingers[h.Index].Id)}の付け根",
+            HandleKind.FingerTip => $"{Finger.Japanese(Blueprint.Palm.Fingers[h.Index].Id)}の先（長さと向き）",
             _ => "",
         };
     }
+
+    private static string PalmPointName(int i) => i switch
+    {
+        0 => "手首（小指側）",
+        1 => "小指側のふち",
+        2 => "親指と人差し指の間",
+        _ => "手首（親指側）",
+    };
 
     private static string ContourName(string id) => PartCatalog.OfContour(id)?.ContourLabel(id) ?? id;
 
@@ -508,9 +552,21 @@ public sealed class EditorSession
         }
     }
 
-    public void Rebuild() => Scene = EditorScene.Build(Blueprint, _hiddenParts);
+    public void Rebuild() => Scene = EditorScene.Build(Blueprint, _hiddenParts, _lockedParts);
 
     private readonly HashSet<string> _hiddenParts = new();
+    private readonly HashSet<string> _lockedParts = new();
+
+    /// <summary>Parts shown but not editable (display only: not saved, not affecting printing).</summary>
+    public IReadOnlySet<string> LockedParts => _lockedParts;
+
+    public void SetPartEditable(string partId, bool editable)
+    {
+        if (editable) _lockedParts.Remove(partId); else _lockedParts.Add(partId);
+        Rebuild();
+        Selected = Selected is null ? null : FindSame(Selected);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Parts hidden in the editor (display only: not saved, not affecting printing).</summary>
     public IReadOnlySet<string> HiddenParts => _hiddenParts;
@@ -519,7 +575,7 @@ public sealed class EditorSession
     {
         if (visible) _hiddenParts.Remove(partId); else _hiddenParts.Add(partId);
         Rebuild();
-        if (Selected is not null) Selected = FindSame(Selected);
+        Selected = Selected is null ? null : FindSame(Selected);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

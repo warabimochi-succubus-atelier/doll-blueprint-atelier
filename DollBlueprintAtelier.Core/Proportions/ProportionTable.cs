@@ -63,6 +63,21 @@ public static class ProportionTable
     /// </summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<ContourRow>> Contours = new Dictionary<string, IReadOnlyList<ContourRow>>
     {
+        // Head: neck joint (t = 0) to crown (t = 1), neck included; symmetric (front = half width). The chin sits around
+        // t = 0.12. Side front is the profile (chin, mouth, nose tip around t = 0.38, forehead); side back the skull.
+        ["head"] = new ContourRow[]
+        {
+            new(0.00, 0.020, 0, 0.020, 0.020),
+            new(0.10, 0.020, 0, 0.022, 0.020),
+            new(0.14, 0.036, 0, 0.052, 0.026),
+            new(0.30, 0.058, 0, 0.058, 0.045),
+            new(0.38, 0.062, 0, 0.064, 0.052),
+            new(0.55, 0.068, 0, 0.058, 0.066),
+            new(0.75, 0.066, 0, 0.055, 0.062),
+            new(0.90, 0.055, 0, 0.044, 0.049),
+            new(0.96, 0.032, 0, 0.026, 0.030),
+            new(1.00, 0.003, 0, 0.003, 0.003),
+        },
         // Chest: waist (t = 0) to neck joint (t = 1). Symmetric: the front value is the half width from the body's
         // center line (no inner contour). Bust around t = 0.55, shoulders around t = 0.87, then in to the neck.
         ["chest"] = new ContourRow[]
@@ -176,33 +191,30 @@ public static class ProportionTable
         (0.05, -0.42),
     };
 
+    /// <summary>Palm points (D12): wrist thumb side, wrist little-finger side, little-finger edge, web. (u, s) as in the palm shape.</summary>
+    public static readonly (double U, double S) PalmWristThumb = (0.00, 0.60);
+    public static readonly (double U, double S) PalmWristLittle = (0.00, -0.62);
+    public static readonly (double U, double S) PalmLittleEdge = (0.35, -0.98);
+    public static readonly (double U, double S) PalmWeb = (0.44, 0.66);
+
     /// <summary>
-    /// Palm shape (D11), once around from the wrist: up the thumb side, round the thumb, into the notch between thumb
-    /// and fingers, down to the fingertips and back up the little-finger side. u from the wrist (0) to the fingertips
-    /// (1), s across (1 = widest thumb side of the side view, −1 = widest little-finger side).
+    /// Fingers from the little finger to the thumb (D12): base (u, s), length (fraction of the hand's length), width
+    /// (fraction of its width), angle (degrees, positive toward the thumb). The middle finger reaches the fingertip line.
     /// </summary>
-    public static readonly IReadOnlyList<(double U, double S)> PalmOutline = new[]
+    public static readonly IReadOnlyList<(string Id, double U, double S, double Length, double Width, double Angle)> Fingers = new[]
     {
-        (0.00, 0.55),
-        (0.20, 0.85),
-        (0.40, 1.00),
-        (0.58, 0.95),
-        (0.62, 0.75),
-        (0.50, 0.58),
-        (0.38, 0.40),
-        (0.55, 0.42),
-        (0.85, 0.38),
-        (1.00, -0.05),
-        (0.93, -0.60),
-        (0.66, -0.95),
-        (0.35, -1.00),
-        (0.00, -0.60),
+        ("little", 0.62, -0.74, 0.30, 0.17, -5.0),
+        ("ring", 0.57, -0.32, 0.39, 0.19, -2.0),
+        ("middle", 0.55, 0.10, 0.45, 0.20, 0.0),
+        ("index", 0.57, 0.50, 0.40, 0.20, 3.0),
+        ("thumb", 0.30, 0.78, 0.34, 0.24, 30.0),
     };
 
     /// <summary>Default gauge heights per part (t from the part's bottom line). Labels run on across parts.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<(string Label, double T)>> Sections =
         new Dictionary<string, IReadOnlyList<(string Label, double T)>>
         {
+            ["head"] = new[] { ("S", 0.75), ("T", 0.55), ("U", 0.32) },
             ["chest"] = new[] { ("G", 0.75), ("H", 0.55), ("I", 0.30) },
             ["pelvis"] = new[] { ("J", 0.80), ("K", 0.55), ("L", 0.32) },
             ["upperarm"] = new[] { ("M", 0.80), ("N", 0.50), ("O", 0.20) },

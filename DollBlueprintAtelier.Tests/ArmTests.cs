@@ -52,16 +52,20 @@ public class ArmTests
         Assert.Empty(GaugeSheetBuilder.Gauges(bp, PartCatalog.Hand));
     }
 
+    private static List<Vec2> PalmSamples(Blueprint bp, HandFrame f) =>
+        HandGeometry.Outline(bp, f).SelectMany(b => Enumerable.Range(0, 17).Select(i => b.At(i / 16.0))).ToList();
+
     [Fact]
     public void Palm_shape_spans_wrist_to_fingertip_and_the_side_view_width()
     {
         var bp = New();
         var f = HandGeometry.Frame(bp)!;
-        var pts = HandGeometry.OutlinePoints(bp, f);
+        var pts = PalmSamples(bp, f);
         Assert.Equal(f.WristY, pts.Max(p => p.Y), 6);
-        Assert.Equal(f.TipY, pts.Min(p => p.Y), 6);
-        Assert.Equal(f.FrontWidth, pts.Max(p => p.X), 6);
-        Assert.Equal(-f.BackWidth, pts.Min(p => p.X), 6);
+        // The middle finger reaches the fingertip line
+        Assert.Equal(f.TipY, pts.Min(p => p.Y), 0);
+        // The palm's little-finger edge follows the side view's width (the little finger itself may spread past it)
+        Assert.Equal(-0.98 * f.BackWidth, HandGeometry.OutlinePoint(f, bp.Palm.LittleEdge).X, 6);
         // Palm toward the body: the side view (width) is wider than the front view (thickness)
         var e = BlueprintGeometry.SectionAt(bp, PartCatalog.Hand, (f.WristY + f.TipY) / 2)!;
         Assert.True(e.Depth > 1.5 * e.Width);
@@ -72,25 +76,25 @@ public class ArmTests
     {
         var bp = New();
         double before = HandGeometry.Frame(bp)!.Length;
-        bp.Landmarks[LandmarkId.Fingertip] -= 8; // longer fingers
+        bp.Landmarks[LandmarkId.Fingertip] -= 8; // longer hand
         var f = HandGeometry.Frame(bp)!;
         Assert.Equal(before + 8, f.Length, 1);
-        Assert.Equal(f.TipY, HandGeometry.OutlinePoints(bp, f).Min(p => p.Y), 6);
+        Assert.Equal(f.TipY, PalmSamples(bp, f).Min(p => p.Y), 0);
     }
 
     [Fact]
     public void Palm_points_are_dragged_as_fractions_beside_the_side_view()
     {
         var s = new EditorSession(New());
-        var palm = s.Scene.Handles.Where(h => h.Kind == HandleKind.PalmOutline).ToList();
-        Assert.Equal(ProportionTable.PalmOutline.Count, palm.Count);
+        var palm = s.Scene.Handles.Where(h => h.Kind == HandleKind.PalmPoint).ToList();
+        Assert.Equal(4, palm.Count);
         Assert.All(palm, h => Assert.True(h.Position.X > s.Scene.SideShift));
-        var h = palm[2];
+        var h = palm[1]; // little-finger edge
         s.Select(h);
-        Assert.StartsWith("手のひらの形 3 番目", s.SelectedTitle());
+        Assert.StartsWith("手のひら：小指側のふち", s.SelectedTitle());
         s.BeginDrag(h);
-        s.DragTo(h.Position + new Vec2(500, 0)); // far toward the thumb side: clamped
-        Assert.Equal(1, s.Blueprint.Palm.Outline[2].S);
+        s.DragTo(h.Position + new Vec2(-500, 0)); // far toward the little-finger side: clamped
+        Assert.Equal(-1, s.Blueprint.Palm.LittleEdge.S);
     }
 
     [Fact]
@@ -130,7 +134,7 @@ public class ArmTests
         Assert.Equal(back.Y(LandmarkId.Crotch), back.Y(LandmarkId.Wrist), 1);
         Assert.True(back.Y(LandmarkId.Fingertip) < back.Y(LandmarkId.Wrist));
         Assert.False(back.Palm.IsEmpty);
-        Assert.Equal(18, back.Sections.Count);
+        Assert.Equal(21, back.Sections.Count);
     }
 }
 
@@ -143,7 +147,7 @@ public class PartVisibilityTests
         s.SetPartVisible("upperarm", false);
         s.SetPartVisible("hand", false);
         Assert.DoesNotContain(s.Scene.Handles, h => h.ContourId?.StartsWith("upperarm.") == true);
-        Assert.DoesNotContain(s.Scene.Handles, h => h.Kind == Editing.HandleKind.PalmOutline);
+        Assert.DoesNotContain(s.Scene.Handles, h => h.Kind == Editing.HandleKind.FingerTip);
         Assert.Contains(s.Scene.Handles, h => h.ContourId?.StartsWith("chest.") == true);
         s.SetPartVisible("upperarm", true);
         Assert.Contains(s.Scene.Handles, h => h.ContourId?.StartsWith("upperarm.") == true);

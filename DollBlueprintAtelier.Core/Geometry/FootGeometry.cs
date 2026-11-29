@@ -31,7 +31,7 @@ public static class FootGeometry
             return null;
         var front = BlueprintGeometry.Sampled(bp, sf);
         var back = BlueprintGeometry.Sampled(bp, sb);
-        double axisX = BlueprintGeometry.JointCenter(bp, foot.TopJoint, ViewKind.Front).X;
+        double axisX = BlueprintGeometry.JointCenter(bp, foot.AxisJoint, ViewKind.Front).X;
         var outer = BlueprintGeometry.Sampled(bp, fo);
         var inner = BlueprintGeometry.Sampled(bp, fi);
         return new FootFrame(

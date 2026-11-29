@@ -88,7 +88,8 @@ public sealed class BlueprintCanvas : FrameworkElement
                 case HandleKind.ControlPoint:
                 case HandleKind.SoleProfile:
                 case HandleKind.SoleOutline:
-                case HandleKind.PalmOutline:
+                case HandleKind.PalmPoint:
+                case HandleKind.FingerTip:
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
                         new Pen(new SolidColorBrush(Color.FromRgb(30, 70, 160)), 1.5), p, HandleRadiusPx, HandleRadiusPx);
                     break;
@@ -112,6 +113,10 @@ public sealed class BlueprintCanvas : FrameworkElement
                 case HandleKind.JointDiameter:
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(190, 110, 40)),
                         null, p, 3, 3);
+                    break;
+                case HandleKind.FingerBase:
+                    dc.DrawRectangle(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
+                        new Pen(new SolidColorBrush(Color.FromRgb(30, 70, 160)), 1.2), new Rect(p.X - 3, p.Y - 3, 6, 6));
                     break;
                 case HandleKind.Section:
                     dc.DrawRectangle(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(40, 140, 90)),

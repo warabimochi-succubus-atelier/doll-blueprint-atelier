@@ -8,6 +8,7 @@ namespace DollBlueprintAtelier.Parts;
 /// lines.
 /// </summary>
 /// <param name="BottomJoint">Joint at the bottom end, or null when the part ends at a reference line (foot, hips).</param>
+/// <param name="TopJoint">Joint at the top end, or null when the part ends at a reference line (the head's crown).</param>
 /// <param name="Symmetric">
 /// Symmetric about the body's center line (the torso, SPEC 11.1 D10): the front view has one contour, the right half,
 /// mirrored for the left half; the whole piece is printed.
@@ -20,7 +21,7 @@ public sealed record PartDefinition(
     LandmarkId Bottom,
     LandmarkId Top,
     JointId? BottomJoint,
-    JointId TopJoint,
+    JointId? TopJoint,
     bool Paired,
     string CutNote,
     bool Symmetric = false,
@@ -37,12 +38,20 @@ public sealed record PartDefinition(
         : new[] { FrontOuter, FrontInner, SideFront, SideBack };
 
     /// <summary>Joints at the part's ends (one for a part ending at a reference line).</summary>
-    public IEnumerable<JointId> Joints => BottomJoint is { } b ? new[] { b, TopJoint } : new[] { TopJoint };
+    public IEnumerable<JointId> Joints => new[] { BottomJoint, TopJoint }.Where(j => j is not null).Select(j => j!.Value);
+
+    /// <summary>
+    /// The joint the part's axis is tied to when it has only one (foot, hand, hips: the top one; head: the bottom one).
+    /// </summary>
+    public JointId AxisJoint => TopJoint ?? BottomJoint ?? throw new InvalidOperationException($"{Id} has no joint");
 
     public IReadOnlyList<JointId> OtherJoints => ExtraJoints ?? Array.Empty<JointId>();
 
-    /// <summary>Joint the axis starts from: the bottom joint, or the top one for a part ending at a reference line.</summary>
-    public JointId AxisFrom => BottomJoint ?? TopJoint;
+    /// <summary>Joint the axis starts from (the bottom joint, or the only one).</summary>
+    public JointId AxisFrom => BottomJoint ?? AxisJoint;
+
+    /// <summary>Joint the axis ends at (the top joint, or the only one).</summary>
+    public JointId AxisTo => TopJoint ?? AxisJoint;
 
     /// <summary>Label of a contour of this part for the panel, e.g. "すね 側面・後".</summary>
     public string ContourLabel(string contourId) => contourId switch
@@ -57,6 +66,15 @@ public sealed record PartDefinition(
 
 public static class PartCatalog
 {
+    /// <summary>Head: crown down to the neck joint center, neck included (SPEC 11.1 D12).</summary>
+    public static readonly PartDefinition Head = new(
+        Id: "head", Name: "頭",
+        Bottom: LandmarkId.Neck, Top: LandmarkId.Crown,
+        BottomJoint: JointId.Neck, TopJoint: null,
+        Paired: false,
+        CutNote: "上端は頭頂、下端は首関節の中心で切っています。",
+        Symmetric: true);
+
     /// <summary>Chest: waist joint center up to the neck joint center (SPEC 11.1 D10).</summary>
     public static readonly PartDefinition Chest = new(
         Id: "chest", Name: "胸",
@@ -132,7 +150,7 @@ public static class PartCatalog
         CutNote: "上端は足首関節の中心、下端は足裏です。");
 
     /// <summary>All parts, from the top of the body down.</summary>
-    public static readonly IReadOnlyList<PartDefinition> All = new[] { Chest, Pelvis, UpperArm, Forearm, Hand, Thigh, Shin, Foot };
+    public static readonly IReadOnlyList<PartDefinition> All = new[] { Head, Chest, Pelvis, UpperArm, Forearm, Hand, Thigh, Shin, Foot };
 
     public static PartDefinition? Find(string id) => All.FirstOrDefault(p => p.Id == id);
 
