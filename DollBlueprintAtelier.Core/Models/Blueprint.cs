@@ -30,6 +30,9 @@ public sealed class Blueprint
     /// <summary>Heights where cross-section gauges are made (SPEC 6.4).</summary>
     public List<Section> Sections { get; set; } = new();
 
+    /// <summary>The underside of the foot: curved side-view sole and the sole outline (SPEC 6.3, D9).</summary>
+    public FootSole FootSole { get; set; } = new();
+
     public PrintSettings Print { get; set; } = new();
 
     /// <summary>Paper drafts behind the views (SPEC 5.1), at most one per view.</summary>

@@ -7,7 +7,7 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
-public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section }
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline }
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
@@ -17,17 +17,17 @@ public sealed record Handle(HandleKind Kind, Vec2 Position, string? ContourId = 
     LandmarkId Landmark = default, JointId Joint = default, ViewKind View = ViewKind.Front);
 
 /// <summary>
-/// What the editor draws (SPEC 5): front and side views side by side at the same height, reference lines running
-/// across both, joints, the thigh contours (front view mirrored), section heights and the grab handles.
-/// Stroke widths and text sizes in these items are screen pixels; coordinates are world mm.
-/// </summary>
-/// <summary>
 /// A draft to draw behind a view (SPEC 5.1): the straightened image fills <see cref="WorldRect"/> (world mm, y down),
 /// mirrored when <see cref="FlipX"/>, clipped to <see cref="Clip"/> so it stays inside its own view.
 /// </summary>
 public sealed record UnderlayView(ViewKind View, string ImageId, Underlay Underlay, RectMm WorldRect, RectMm Clip,
     bool FlipX, double Opacity);
 
+/// <summary>
+/// What the editor draws (SPEC 5): front and side views side by side at the same height, reference lines running
+/// across both, joints, the leg contours (front view mirrored), section heights, the sole view under the side view's
+/// foot and the grab handles. Stroke widths and text sizes in these items are screen pixels; coordinates are world mm.
+/// </summary>
 public sealed class EditorScene
 {
     public List<UnderlayView> Underlays { get; } = new();
@@ -35,6 +35,12 @@ public sealed class EditorScene
     public List<Handle> Handles { get; } = new();
     public double SideShift { get; }
     public RectMm Bounds { get; }
+
+    /// <summary>World y of the sole view's center line (below the side view's foot), or NaN without a foot.</summary>
+    public double SoleCenterY { get; private set; } = double.NaN;
+
+    /// <summary>Gap between the side view's sole line and the sole view, as a fraction of the total height.</summary>
+    public const double SoleViewGap = 0.035;
 
     public static readonly Rgb ContourColor = new(30, 70, 160);
     public static readonly Rgb MirrorColor = Rgb.Gray(175);
@@ -54,7 +60,8 @@ public sealed class EditorScene
         double h = bp.Params.TotalHeight;
         double shift = SideShiftFor(bp);
         double left = -h * 0.2, right = shift + h * 0.16;
-        var scene = new EditorScene(shift, new RectMm(left - h * 0.1, -h - 10, right - left + h * 0.12, h + 20));
+        // Below the sole: room for the sole view under the side view's foot
+        var scene = new EditorScene(shift, new RectMm(left - h * 0.1, -h - 10, right - left + h * 0.12, h + 20 + h * 0.13));
         scene.Populate(bp, left, right);
         return scene;
     }
@@ -116,6 +123,35 @@ public sealed class EditorScene
         }
 
         foreach (var part in PartCatalog.All) AddPart(bp, part);
+        AddSoleView(bp);
+    }
+
+    /// <summary>
+    /// The sole seen from below (SPEC 6.3, D9), straight under the side view's foot with the heel and toe lined up.
+    /// Inner side up, outer side down. Its size comes from the front and side views; only its shape is edited here.
+    /// </summary>
+    private void AddSoleView(Blueprint bp)
+    {
+        if (FootGeometry.Frame(bp) is not { } f || bp.FootSole.IsEmpty) return;
+        double h = bp.Params.TotalHeight;
+        SoleCenterY = SoleViewGap * h + f.InnerWidth;
+        Vec2 Map(Vec2 sole) => new(sole.X + SideShift, SoleCenterY + sole.Y);
+
+        var link = new StrokeStyle(1, Rgb.Gray(190), new[] { 2.0, 3.0 });
+        foreach (double z in new[] { f.HeelZ, f.ToeZ })
+            Items.Add(new PathItem(PathData.Line(SideShift + z, 0, SideShift + z, SoleCenterY + f.OuterWidth), link));
+
+        var curve = FootGeometry.OutlineCurve(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
+        Items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), new StrokeStyle(2, ContourColor)));
+        var axis = new StrokeStyle(1, Rgb.Gray(170), new[] { 10.0, 3.0, 2.0, 3.0 });
+        Items.Add(new PathItem(PathData.Line(Map(new Vec2(f.HeelZ - 5, 0)), Map(new Vec2(f.ToeZ + 5, 0))), axis));
+        Items.Add(new TextItem(Map(new Vec2(f.HeelZ - 7, 0)) + new Vec2(0, 4), "足裏", 12, TextAnchor.End, Rgb.Gray(70), Bold: true));
+        Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, -f.InnerWidth)), "内側", 11, TextAnchor.Start, Rgb.Gray(90)));
+        Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, f.OuterWidth)), "外側", 11, TextAnchor.Start, Rgb.Gray(90)));
+
+        var pts = FootGeometry.OutlinePoints(bp, f);
+        for (int i = 0; i < pts.Count; i++)
+            Handles.Add(new Handle(HandleKind.SoleOutline, Map(pts[i]), Index: i, View: ViewKind.Side));
     }
 
     private void AddPart(Blueprint bp, PartDefinition part)
@@ -127,7 +163,18 @@ public sealed class EditorScene
             if (!bp.Contours.TryGetValue(posId, out var pos) || !bp.Contours.TryGetValue(negId, out var neg)) continue;
             double shift = view == ViewKind.Side ? SideShift : 0;
 
-            Items.Add(new PathItem(Outline(bp, pos, neg, p => new Vec2(p.X + shift, -p.Y)), new StrokeStyle(2, ContourColor)));
+            IReadOnlyList<CubicBezier>? sole = null;
+            if (part == PartCatalog.Foot && view == ViewKind.Side && FootGeometry.Frame(bp) is { } frame)
+            {
+                sole = FootGeometry.ProfileCurve(bp, frame);
+                var prof = bp.FootSole.Profile;
+                for (int i = 0; i < prof.Count; i++)
+                {
+                    var q = FootGeometry.ProfilePoints(bp, frame)[i + 1];
+                    Handles.Add(new Handle(HandleKind.SoleProfile, new Vec2(q.X + shift, -q.Y), Index: i, View: ViewKind.Side));
+                }
+            }
+            Items.Add(new PathItem(Outline(bp, pos, neg, p => new Vec2(p.X + shift, -p.Y), sole), new StrokeStyle(2, ContourColor)));
             if (view == ViewKind.Front)
                 Items.Add(new PathItem(Outline(bp, pos, neg, p => new Vec2(-p.X, -p.Y)), new StrokeStyle(1, MirrorColor)));
 
@@ -156,12 +203,19 @@ public sealed class EditorScene
         }
     }
 
-    private static PathData Outline(Blueprint bp, Contour pos, Contour neg, Func<Vec2, Vec2> map)
+    /// <summary>
+    /// Closed outline: positive side upward, across the top, negative side downward, then back along
+    /// <paramref name="bottom"/> (a curved sole, from the negative side's end to the positive side's) or a straight line.
+    /// </summary>
+    internal static PathData Outline(Blueprint bp, Contour pos, Contour neg, Func<Vec2, Vec2> map,
+        IReadOnlyList<CubicBezier>? bottom = null)
     {
-        var a = BlueprintGeometry.Curve(bp, pos).Select(b => new CubicBezier(map(b.P0), map(b.C1), map(b.C2), map(b.P1)));
-        var b = BlueprintGeometry.Curve(bp, neg).Reverse()
-            .Select(q => new CubicBezier(map(q.P1), map(q.C2), map(q.C1), map(q.P0)));
-        return new PathData().AppendBeziers(a, false).AppendBeziers(b, true).Close();
+        CubicBezier M(CubicBezier q) => new(map(q.P0), map(q.C1), map(q.C2), map(q.P1));
+        var a = BlueprintGeometry.Curve(bp, pos).Select(M);
+        var b = BlueprintGeometry.Curve(bp, neg).Reverse().Select(q => new CubicBezier(map(q.P1), map(q.C2), map(q.C1), map(q.P0)));
+        var path = new PathData().AppendBeziers(a, false).AppendBeziers(b, true);
+        if (bottom is not null) path.AppendBeziers(bottom.Select(M), true);
+        return path.Close();
     }
 
     internal static string F(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);

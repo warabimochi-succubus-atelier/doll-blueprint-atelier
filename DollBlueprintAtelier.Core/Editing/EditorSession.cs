@@ -142,9 +142,31 @@ public sealed class EditorSession
                 if (Math.Abs(y1 - y0) > 1e-9) s.T = Math.Clamp((y - y0) / (y1 - y0), 0.02, 0.98);
                 break;
             }
+            case HandleKind.SoleProfile when FootGeometry.Frame(bp) is { } f:
+            {
+                var p = bp.FootSole.Profile[h.Index];
+                double z = world.X - Scene.SideShift;
+                double span = f.ToeEndZ - f.HeelEndZ;
+                if (Math.Abs(span) > 1e-6)
+                    p.U = Math.Clamp((z - f.HeelEndZ) / span, ProfileMin(h.Index), ProfileMax(h.Index));
+                p.Lift = Math.Max(0, y - bp.Y(LandmarkId.Sole));
+                break;
+            }
+            case HandleKind.SoleOutline when FootGeometry.Frame(bp) is { } f && !double.IsNaN(Scene.SoleCenterY):
+            {
+                var frac = FootGeometry.OutlineFraction(f, new Vec2(world.X - Scene.SideShift, world.Y - Scene.SoleCenterY));
+                var p = bp.FootSole.Outline[h.Index];
+                p.U = frac.U;
+                p.S = frac.S;
+                break;
+            }
         }
         IsDirty = true;
     }
+
+    /// <summary>Sole-line points stay in order from heel to toe, a little apart and off the two ends.</summary>
+    private double ProfileMin(int i) => i > 0 ? Blueprint.FootSole.Profile[i - 1].U + 0.02 : 0.02;
+    private double ProfileMax(int i) => i < Blueprint.FootSole.Profile.Count - 1 ? Blueprint.FootSole.Profile[i + 1].U - 0.02 : 0.98;
 
     /// <summary>Moves a reference line, kept between its neighbors; the sole stays at 0 and the crown is the total height.</summary>
     public void SetLandmark(LandmarkId id, double y)
@@ -200,6 +222,25 @@ public sealed class EditorSession
                 return new[] { Value($"{Names.Japanese(s.From)}→{Names.Japanese(s.To)} の位置", "%", () => s.T * 100,
                     v => s.T = Math.Clamp(v / 100, 0.02, 0.98)) };
             }
+            case HandleKind.SoleProfile:
+            {
+                var p = bp.FootSole.Profile[h.Index];
+                int i = h.Index;
+                return new[]
+                {
+                    Value("かかと→つま先 の位置", "%", () => p.U * 100, v => p.U = Math.Clamp(v / 100, ProfileMin(i), ProfileMax(i))),
+                    Value("足裏の線からの持ち上がり", "mm", () => p.Lift, v => p.Lift = Math.Max(0, v)),
+                };
+            }
+            case HandleKind.SoleOutline:
+            {
+                var p = bp.FootSole.Outline[h.Index];
+                return new[]
+                {
+                    Value("長さ方向の位置（かかと 0〜つま先 100）", "%", () => p.U * 100, v => p.U = Math.Clamp(v / 100, 0, 1)),
+                    Value("幅の割合（外側＋・内側−、正面図の一番広いところが 100）", "%", () => p.S * 100, v => p.S = Math.Clamp(v / 100, -1, 1)),
+                };
+            }
         }
         return Array.Empty<EditableValue>();
     }
@@ -215,6 +256,8 @@ public sealed class EditorSession
             HandleKind.ControlPoint => $"制御点：{ContourName(h.ContourId!)} {h.Index + 1} 番目",
             HandleKind.JointCenter or HandleKind.JointDiameter => $"関節：{Names.Japanese(h.Joint)}",
             HandleKind.Section => $"断面{Blueprint.Sections[h.Index].Label} の高さ",
+            HandleKind.SoleProfile => $"足裏の線（側面） {h.Index + 1} 番目",
+            HandleKind.SoleOutline => $"足裏の形 {h.Index + 1} 番目（長さは側面図、幅は正面図に合わせて伸び縮み）",
             _ => "",
         };
     }

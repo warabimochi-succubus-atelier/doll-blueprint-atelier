@@ -41,6 +41,7 @@ public static class PartSheetBuilder
 
         DrawView(items, bp, part, ViewKind.Front, MapFront);
         DrawView(items, bp, part, ViewKind.Side, MapSide);
+        if (part == PartCatalog.Foot) DrawSoleView(items, bp, sideShift);
 
         // Section heights (gauge positions)
         foreach (var s in bp.Sections.Where(s => s.Part == part.Id))
@@ -72,6 +73,8 @@ public static class PartSheetBuilder
             notes.Add("左右共通：左側（人形の左）を出力しています。反対側は型紙を裏返して使ってください。");
         string axis = part.BottomJoint is null ? "関節の中心を通る鉛直線" : "関節の中心を結ぶ軸";
         notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
+        if (part == PartCatalog.Foot)
+            notes.Add("足裏の形（側面図の下）は、長さを側面図、幅を正面図の一番広いところに合わせています。");
 
         return new SheetSpec
         {
@@ -102,7 +105,11 @@ public static class PartSheetBuilder
         var posCurve = BlueprintGeometry.Curve(bp, pos).Select(b => MapBezier(b, map)).ToList();
         var negCurve = BlueprintGeometry.Curve(bp, neg).Select(b => MapBezier(b, map)).Reverse()
             .Select(b => new CubicBezier(b.P1, b.C2, b.C1, b.P0)).ToList();
-        var outline = new PathData().AppendBeziers(posCurve, continueFigure: false).AppendBeziers(negCurve, continueFigure: true).Close();
+        var outline = new PathData().AppendBeziers(posCurve, continueFigure: false).AppendBeziers(negCurve, continueFigure: true);
+        // The foot's side view closes along the curved sole (heel end to toe end) instead of a straight line (D9)
+        if (part == PartCatalog.Foot && view == ViewKind.Side && FootGeometry.Frame(bp) is { } frame)
+            outline.AppendBeziers(FootGeometry.ProfileCurve(bp, frame).Select(b => MapBezier(b, map)), continueFigure: true);
+        outline.Close();
         items.Add(new PathItem(outline, StrokeStyle.Cut));
 
         // Axis center line through the joint centers, a little past both ends. A part ending at the sole (the foot)
@@ -141,6 +148,39 @@ public static class PartSheetBuilder
             items.Add(new TextItem(p + new Vec2(2, 1), posLabel, 2.6, TextAnchor.Start, Rgb.Gray(70)));
             items.Add(new TextItem(n + new Vec2(-2, 1), negLabel, 2.6, TextAnchor.End, Rgb.Gray(70)));
         }
+    }
+
+    /// <summary>Gap between the side view's sole line and the sole view on the sheet, mm.</summary>
+    public const double SoleViewGapMm = 14;
+
+    /// <summary>
+    /// The sole seen from below (SPEC 6.3, D9), under the side view with the heel and toe lined up, inner side up.
+    /// It is a cut line: cut it from card and hold it against the clay sole.
+    /// </summary>
+    private static void DrawSoleView(List<DrawItem> items, Blueprint bp, double sideShift)
+    {
+        if (FootGeometry.Frame(bp) is not { } f || bp.FootSole.IsEmpty) return;
+        double soleY = -bp.Y(PartCatalog.Foot.Bottom);
+        double centerY = soleY + SoleViewGapMm + f.InnerWidth;
+        Vec2 Map(Vec2 q) => new(q.X + sideShift, centerY + q.Y);
+
+        var link = new StrokeStyle(0.15, Rgb.Gray(150), new[] { 0.8, 1.2 });
+        foreach (double z in new[] { f.HeelZ, f.ToeZ })
+            items.Add(new PathItem(PathData.Line(new Vec2(z + sideShift, soleY), Map(new Vec2(z, f.OuterWidth + 2))), link));
+
+        var curve = FootGeometry.OutlineCurve(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
+        items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), StrokeStyle.Cut));
+        items.Add(new PathItem(PathData.Line(Map(new Vec2(f.HeelZ - OverrunMm, 0)), Map(new Vec2(f.ToeZ + OverrunMm, 0))), StrokeStyle.CenterLine));
+
+        var gray = Rgb.Gray(70);
+        items.Add(new TextItem(Map(new Vec2((f.HeelZ + f.ToeZ) / 2, -f.InnerWidth)) + new Vec2(0, -2), "足裏（裏から見た形）", 3.0, TextAnchor.Middle, Bold: true));
+        // Under the center line's ends, so they stay inside the drawing's width
+        items.Add(new TextItem(Map(new Vec2(f.HeelZ - OverrunMm, 0)) + new Vec2(0, 3.5), "かかと", 2.4, TextAnchor.Start, gray));
+        items.Add(new TextItem(Map(new Vec2(f.ToeZ + OverrunMm, 0)) + new Vec2(0, 3.5), "つま先", 2.4, TextAnchor.End, gray));
+        items.Add(new TextItem(Map(new Vec2(f.ToeZ + 2, -f.InnerWidth)) + new Vec2(0, 1), "内側", 2.4, TextAnchor.Start, gray));
+        items.Add(new TextItem(Map(new Vec2(f.ToeZ + 2, f.OuterWidth)) + new Vec2(0, 1), "外側", 2.4, TextAnchor.Start, gray));
+        items.Add(new TextItem(Map(new Vec2(f.HeelZ, f.OuterWidth)) + new Vec2(0, 5),
+            $"長さ {F(f.Length)} mm（側面図）× 幅 {F(f.OuterWidth + f.InnerWidth)} mm（正面図）", 2.2, TextAnchor.Start, Rgb.Gray(80)));
     }
 
     /// <summary>A point on the middle half of a sampled contour whose height is farthest from <paramref name="avoidYs"/>.</summary>

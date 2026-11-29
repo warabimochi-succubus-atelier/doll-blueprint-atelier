@@ -34,6 +34,28 @@ public static class CatmullRom
         return result;
     }
 
+    /// <summary>A closed loop through the points (the last segment returns to the first point).</summary>
+    public static IReadOnlyList<CubicBezier> ToBeziersClosed(IReadOnlyList<Vec2> points)
+    {
+        var result = new List<CubicBezier>();
+        int n = points.Count;
+        if (n < 3) return result;
+        for (int i = 0; i < n; i++)
+        {
+            Vec2 p0 = points[(i - 1 + n) % n], p1 = points[i], p2 = points[(i + 1) % n], p3 = points[(i + 2) % n];
+            result.Add(Segment(p0, p1, p2, p3));
+        }
+        return result;
+    }
+
+    private static CubicBezier Segment(Vec2 p0, Vec2 p1, Vec2 p2, Vec2 p3)
+    {
+        double d0 = Knot(p0, p1), d1 = Knot(p1, p2), d2 = Knot(p2, p3);
+        Vec2 m1 = (p1 - p0) / d0 - (p2 - p0) / (d0 + d1) + (p2 - p1) / d1;
+        Vec2 m2 = (p2 - p1) / d1 - (p3 - p1) / (d1 + d2) + (p3 - p2) / d2;
+        return new CubicBezier(p1, p1 + m1 * (d1 / 3.0), p2 - m2 * (d1 / 3.0), p2);
+    }
+
     /// <summary>Polyline through the spline, <paramref name="stepsPerSegment"/> pieces per segment.</summary>
     public static List<Vec2> Sample(IReadOnlyList<Vec2> points, int stepsPerSegment = 32)
     {

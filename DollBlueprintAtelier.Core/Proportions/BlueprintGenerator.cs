@@ -58,11 +58,20 @@ public static class BlueprintGenerator
         bp.Contours = new Dictionary<string, Contour>();
         bp.Sections = new List<Section>();
         foreach (var part in PartCatalog.All) AddPartDefaults(bp, part);
+        bp.FootSole = DefaultFootSole(total);
     }
+
+    /// <summary>Default curved sole and sole outline (SPEC 6.3, D9).</summary>
+    public static FootSole DefaultFootSole(double totalHeight) => new()
+    {
+        Profile = ProportionTable.SoleProfile.Select(p => new SoleProfilePoint(p.U, Round(p.Lift * totalHeight))).ToList(),
+        Outline = ProportionTable.SoleOutline.Select(p => new SoleOutlinePoint(p.U, p.S)).ToList(),
+    };
 
     /// <summary>
     /// Adds default contours and sections for parts the design does not have yet, e.g. a file saved before the shin
-    /// and foot existed (SPEC 11.1 D8). Parts already in the design are left as they are. Returns true when it added any.
+    /// and foot existed (SPEC 11.1 D8), and the default sole when it is missing (D9). Parts already in the design are
+    /// left as they are. Returns true when it added any.
     /// </summary>
     public static bool EnsureParts(Blueprint bp)
     {
@@ -75,6 +84,13 @@ public static class BlueprintGenerator
             AddPartDefaults(bp, part);
             added = true;
         }
+        // Files saved before the sole outline existed have an empty one
+        if (bp.FootSole is null || bp.FootSole.IsEmpty)
+        {
+            bp.FootSole = DefaultFootSole(bp.Params.TotalHeight);
+            added = true;
+        }
+        bp.FootSole.Profile.Sort((a, b) => a.U.CompareTo(b.U));
         return added;
     }
 
