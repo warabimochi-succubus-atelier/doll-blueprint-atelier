@@ -57,6 +57,18 @@ dotnet test DollBlueprintAtelier.Tests
 
 テストを実行すると、確認用のサンプル（PDF・SVG・画面の画像）が `SampleOutputs/` に出力されます（Git 管理外）。
 
+### リリース
+
+`DollBlueprintAtelier/DollBlueprintAtelier.csproj` の `<Version>` と同じタグを push すると、GitHub Actions が .NET 不要の exe を作り、`DollBlueprintAtelier-<タグ>-win-x64.zip` を GitHub Release に添付します（0.x はプレリリース）。zip には利用者向けの [docs/README_DIST.md](docs/README_DIST.md) が README.md として入ります。
+
+```powershell
+git tag v0.1.0
+```
+
+```powershell
+git push origin v0.1.0
+```
+
 ## 印刷するときの注意
 
 - PDF を Adobe Acrobat Reader などで開き、印刷ダイアログで必ず **「実際のサイズ」／「100%」** を選んでください（「用紙に合わせる」は不可）

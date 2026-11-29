@@ -1,0 +1,89 @@
+name: Release desktop version
+
+# Pushing a tag such as v0.1.0 builds the desktop app (WPF) and attaches
+# DollBlueprintAtelier-<tag>-win-x64.zip to a GitHub Release of that tag:
+#   git tag v0.1.0
+#   git push origin v0.1.0
+# The tag must match <Version> in DollBlueprintAtelier/DollBlueprintAtelier.csproj.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # create the release and upload the zip
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest # WPF only builds on Windows
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      TAG: ${{ github.ref_name }}
+      PACKAGE: DollBlueprintAtelier-${{ github.ref_name }}-win-x64
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # The exe's file properties carry <Version>, so a mismatched tag would ship a wrong label
+      - name: Check the tag matches <Version>
+        run: |
+          [xml]$project = Get-Content DollBlueprintAtelier/DollBlueprintAtelier.csproj
+          $version = ($project.Project.PropertyGroup.Version | Where-Object { $_ }) -join ''
+          if ("v$version" -ne $env:TAG) {
+            Write-Error "タグ $env:TAG と DollBlueprintAtelier.csproj の <Version> ($version) が一致しません。"
+            exit 1
+          }
+
+      - name: Test
+        run: dotnet test DollBlueprintAtelier.Tests --configuration Release
+
+      # One self-contained exe (no .NET install needed), with the native WPF libraries inside it
+      - name: Publish
+        run: >
+          dotnet publish DollBlueprintAtelier --configuration Release --runtime win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
+          --output "dist/$env:PACKAGE"
+
+      # A folder with the exe and the user-facing README (docs/README_DIST.md), not the repository's one with the
+      # build steps. LICENSE is added here once the license is decided (docs/SPEC.md 11.2 Q6).
+      - name: Zip
+        run: |
+          Copy-Item docs/README_DIST.md "dist/$env:PACKAGE/README.md"
+          Get-ChildItem -Recurse "dist/$env:PACKAGE" | Format-Table FullName, Length
+          Compress-Archive -Path "dist/$env:PACKAGE" -DestinationPath "dist/$env:PACKAGE.zip"
+
+      # 0.x versions are pre-releases. Re-running replaces the zip of an existing release.
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # "release not found" is an expected answer here, not a failure of the step
+          $PSNativeCommandUseErrorActionPreference = $false
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG "dist/$env:PACKAGE.zip" --clobber
+          } else {
+            # @(...) keeps it an array: a one-item if result becomes a plain string, and @pre would then splat it char by char
+            $pre = @(if ($env:TAG.StartsWith('v0.')) { '--prerelease' })
+            gh release create $env:TAG "dist/$env:PACKAGE.zip" --title $env:TAG --generate-notes --verify-tag @pre
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
