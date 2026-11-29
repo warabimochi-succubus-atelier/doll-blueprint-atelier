@@ -3,6 +3,7 @@ using DollBlueprintAtelier.Drawing;
 using DollBlueprintAtelier.Geometry;
 using DollBlueprintAtelier.Models;
 using DollBlueprintAtelier.Parts;
+using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
@@ -20,8 +21,16 @@ public sealed record Handle(HandleKind Kind, Vec2 Position, string? ContourId = 
 /// across both, joints, the thigh contours (front view mirrored), section heights and the grab handles.
 /// Stroke widths and text sizes in these items are screen pixels; coordinates are world mm.
 /// </summary>
+/// <summary>
+/// A draft to draw behind a view (SPEC 5.1): the straightened image fills <see cref="WorldRect"/> (world mm, y down),
+/// mirrored when <see cref="FlipX"/>, clipped to <see cref="Clip"/> so it stays inside its own view.
+/// </summary>
+public sealed record UnderlayView(ViewKind View, string ImageId, Underlay Underlay, RectMm WorldRect, RectMm Clip,
+    bool FlipX, double Opacity);
+
 public sealed class EditorScene
 {
+    public List<UnderlayView> Underlays { get; } = new();
     public List<DrawItem> Items { get; } = new();
     public List<Handle> Handles { get; } = new();
     public double SideShift { get; }
@@ -50,8 +59,27 @@ public sealed class EditorScene
         return scene;
     }
 
+    /// <summary>Which view a world x belongs to: the two views are split halfway between their center lines.</summary>
+    public ViewKind ViewAt(double worldX) => worldX < SideShift / 2 ? ViewKind.Front : ViewKind.Side;
+
+    public double ShiftOf(ViewKind view) => view == ViewKind.Side ? SideShift : 0;
+
     private void Populate(Blueprint bp, double left, double right)
     {
+        foreach (var (view, u) in bp.Underlays)
+        {
+            if (!u.Visible || !bp.Images.TryGetValue(u.ImageId, out var image)) continue;
+            var (pw, ph) = UnderlayMath.PlaneSize(u, image);
+            var r = UnderlayMath.ViewRect(u, pw, ph);
+            double shift = ShiftOf(view);
+            var world = new RectMm(r.X + shift, -(r.Y + r.Height), r.Width, r.Height);
+            double far = bp.Params.TotalHeight * 10;
+            var clip = view == ViewKind.Front
+                ? new RectMm(-far, -far, far + SideShift / 2, 2 * far)
+                : new RectMm(SideShift / 2, -far, far, 2 * far);
+            Underlays.Add(new UnderlayView(view, u.ImageId, u, world, clip, u.FlipX, Math.Clamp(u.Opacity, 0.05, 1)));
+        }
+
         var guide = new StrokeStyle(1, Rgb.Gray(150), new[] { 6.0, 4.0 });
         var axis = new StrokeStyle(1, Rgb.Gray(170), new[] { 10.0, 3.0, 2.0, 3.0 });
         double top = -bp.Params.TotalHeight - 5;

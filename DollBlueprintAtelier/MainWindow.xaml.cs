@@ -11,6 +11,7 @@ using DollBlueprintAtelier.Proportions;
 using DollBlueprintAtelier.Rendering;
 using DollBlueprintAtelier.Services;
 using DollBlueprintAtelier.Sheets;
+using DollBlueprintAtelier.Underlays;
 using Microsoft.Win32;
 
 namespace DollBlueprintAtelier;
@@ -44,6 +45,11 @@ public partial class MainWindow : Window
         _session.Changed += (_, _) => RefreshPanel();
         Canvas.Session = _session;
         Canvas.DragCompleted += (_, _) => Autosave();
+        Canvas.FitError += (_, message) =>
+        {
+            StatusText.Text = message;
+            MessageBox.Show(this, message, "下書きを合わせられませんでした", MessageBoxButton.OK, MessageBoxImage.Information);
+        };
         RefreshPanel();
         UpdateTitle();
     }
@@ -93,32 +99,152 @@ public partial class MainWindow : Window
         SelectByTag(OrientationBox, bp.Print.Orientation.ToString());
         _updatingUi = false;
 
+        RefreshUnderlayPanel();
         SelectionTitle.Text = _session.SelectedTitle();
         SelectionFields.Children.Clear();
         foreach (var v in _session.SelectedValues())
-        {
-            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-            var unit = new TextBlock { Text = v.Unit, Width = 28, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(unit, Dock.Right);
-            var box = new TextBox { Text = v.Get().ToString("0.0", Inv), Width = 70 };
-            DockPanel.SetDock(box, Dock.Right);
-            void Commit()
-            {
-                if (TryParse(box.Text, out double value) && Math.Abs(value - v.Get()) > 1e-9)
-                {
-                    v.Set(value);
-                    Autosave();
-                }
-                else box.Text = v.Get().ToString("0.0", Inv);
-            }
-            box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
-            box.LostFocus += (_, _) => Commit();
-            row.Children.Add(unit);
-            row.Children.Add(box);
-            row.Children.Add(new TextBlock { Text = v.Label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
-            SelectionFields.Children.Add(row);
-        }
+            SelectionFields.Children.Add(ValueRow(v, "0.0"));
         UpdateTitle();
+    }
+
+    /// <summary>Settings of each view's draft (SPEC 5.1), rebuilt when the design changes.</summary>
+    private void RefreshUnderlayPanel()
+    {
+        // Rebuilding while the user drags a slider would drop the drag; the opacity slider never triggers this
+        UnderlayPanel.Children.Clear();
+        foreach (var view in new[] { ViewKind.Front, ViewKind.Side })
+        {
+            if (!_session.Blueprint.Underlays.TryGetValue(view, out var u)) continue;
+            string name = view == ViewKind.Front ? "正面" : "側面";
+            var box = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            _session.Blueprint.Images.TryGetValue(u.ImageId, out var image);
+            box.Children.Add(new TextBlock
+            {
+                Text = $"{name}の下書き" + (image is null ? "" : $"：{image.FileName}") + (u.IsRectified ? "（補正済み・実寸）" : ""),
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+            });
+
+            var row = new WrapPanel();
+            var visible = new CheckBox { Content = "表示", IsChecked = u.Visible, Margin = new Thickness(0, 2, 12, 2) };
+            visible.Click += (_, _) => { _session.SetUnderlayDisplay(view, visible: visible.IsChecked == true); Autosave(); };
+            var flip = new CheckBox { Content = "左右反転", IsChecked = u.FlipX, Margin = new Thickness(0, 2, 12, 2) };
+            flip.Click += (_, _) => { _session.SetUnderlayDisplay(view, flipX: flip.IsChecked == true); Autosave(); };
+            row.Children.Add(visible);
+            row.Children.Add(flip);
+            box.Children.Add(row);
+
+            var opacityRow = new DockPanel();
+            var label = new TextBlock { Text = "濃さ", Width = 36, VerticalAlignment = VerticalAlignment.Center };
+            var slider = new Slider { Minimum = 0.05, Maximum = 1, Value = u.Opacity, IsMoveToPointEnabled = true };
+            slider.ValueChanged += (_, e) =>
+            {
+                // Live preview without an undo step per tick
+                u.Opacity = e.NewValue;
+                _session.IsDirty = true;
+                _session.Rebuild();
+                Canvas.InvalidateVisual();
+            };
+            slider.PreviewMouseUp += (_, _) => Autosave();
+            DockPanel.SetDock(label, Dock.Left);
+            opacityRow.Children.Add(label);
+            opacityRow.Children.Add(slider);
+            box.Children.Add(opacityRow);
+
+            box.Children.Add(new TextBlock { Text = "大きさと位置を合わせる（下書きの上をクリック）", Margin = new Thickness(0, 6, 0, 2), Foreground = Brushes(0x44) });
+            var fitRow = new WrapPanel();
+            fitRow.Children.Add(FitButton("足裏に合わせる", view, UnderlayFit.Sole));
+            fitRow.Children.Add(FitButton("頭頂と足裏に合わせる", view, UnderlayFit.CrownAndSole));
+            box.Children.Add(fitRow);
+
+            var distRow = new WrapPanel();
+            var dist = new TextBox { Text = "100", Width = 56, VerticalAlignment = VerticalAlignment.Center };
+            distRow.Children.Add(dist);
+            distRow.Children.Add(new TextBlock { Text = " mm の 2 点で", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+            var distButton = new Button { Content = "合わせる" };
+            distButton.Click += (_, _) =>
+            {
+                if (!TryParse(dist.Text, out double mm) || mm <= 0)
+                {
+                    MessageBox.Show(this, "長さを mm の数値で入力してください。", "2 点の距離で合わせる");
+                    return;
+                }
+                _session.StartFit(view, UnderlayFit.Distance, mm);
+                Canvas.Focus();
+            };
+            distRow.Children.Add(distButton);
+            box.Children.Add(distRow);
+
+            foreach (var v in _session.UnderlayValues(view)) box.Children.Add(ValueRow(v, "0.####"));
+
+            var remove = new Button { Content = $"{name}の下書きを外す", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+            remove.Click += (_, _) => { _session.RemoveUnderlay(view); Autosave(); };
+            box.Children.Add(remove);
+            UnderlayPanel.Children.Add(box);
+        }
+    }
+
+    private Button FitButton(string text, ViewKind view, UnderlayFit fit)
+    {
+        var b = new Button { Content = text };
+        b.Click += (_, _) =>
+        {
+            _session.StartFit(view, fit);
+            Canvas.Focus();
+        };
+        return b;
+    }
+
+    private static System.Windows.Media.SolidColorBrush Brushes(byte gray) =>
+        new(System.Windows.Media.Color.FromRgb(gray, gray, gray));
+
+    /// <summary>A labeled number box that commits on Enter or when it loses focus.</summary>
+    private DockPanel ValueRow(EditableValue v, string format)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+        var unit = new TextBlock { Text = v.Unit, Width = 44, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(unit, Dock.Right);
+        var box = new TextBox { Text = v.Get().ToString(format, Inv), Width = 70 };
+        DockPanel.SetDock(box, Dock.Right);
+        void Commit()
+        {
+            if (TryParse(box.Text, out double value) && Math.Abs(value - v.Get()) > 1e-9)
+            {
+                v.Set(value);
+                Autosave();
+            }
+            else box.Text = v.Get().ToString(format, Inv);
+        }
+        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
+        box.LostFocus += (_, _) => Commit();
+        row.Children.Add(unit);
+        row.Children.Add(box);
+        row.Children.Add(new TextBlock { Text = v.Label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
+    private void ImportUnderlay_Click(object sender, RoutedEventArgs e)
+    {
+        var open = new OpenFileDialog { Filter = UnderlayImages.FileFilter, Title = "下書きの画像を選ぶ" };
+        if (open.ShowDialog(this) != true) return;
+        EmbeddedImage image;
+        try
+        {
+            image = UnderlayImages.Load(open.FileName);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, "下書きを読み込めませんでした", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var dlg = new UnderlayImportWindow(image) { Owner = this };
+        if (dlg.ShowDialog() != true || dlg.Result is null) return;
+        _session.ImportUnderlay(image, dlg.Result, dlg.Views);
+        Canvas.FitToView();
+        Autosave();
+        StatusText.Text = dlg.Result.IsRectified
+            ? "下書きを実寸で置きました。「足裏に合わせる」で位置を合わせてください。"
+            : "下書きを置きました。「頭頂と足裏に合わせる」か「2 点で合わせる」で大きさを合わせてください。";
     }
 
     private static void SelectByTag(ComboBox box, string tag)
@@ -247,6 +373,7 @@ public partial class MainWindow : Window
         }
         try
         {
+            _session.PruneImages();
             _session.Blueprint.Meta.UpdatedAt = DateTimeOffset.Now;
             File.WriteAllText(path, BlueprintJson.Serialize(_session.Blueprint));
             _filePath = path;

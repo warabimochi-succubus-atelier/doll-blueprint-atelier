@@ -16,6 +16,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="DollBlueprintAtelier.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\DollBlueprintAtelier.Rendering\DollBlueprintAtelier.Rendering.csproj" />
   </ItemGroup>
 

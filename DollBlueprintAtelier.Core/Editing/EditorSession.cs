@@ -2,6 +2,7 @@ using DollBlueprintAtelier.Geometry;
 using DollBlueprintAtelier.Models;
 using DollBlueprintAtelier.Proportions;
 using DollBlueprintAtelier.Services;
+using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
@@ -248,14 +249,186 @@ public sealed class EditorSession
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>The design as JSON without the embedded image data, for undo.</summary>
+    private string Snapshot()
+    {
+        var images = Blueprint.Images;
+        Blueprint.Images = new();
+        try { return BlueprintJson.Serialize(Blueprint); }
+        finally { Blueprint.Images = images; }
+    }
+
+    // ---- Drafts behind the views (SPEC 5.1) ----
+
+    /// <summary>A fit in progress: the user is clicking points on a draft.</summary>
+    public sealed record PendingFit(ViewKind View, UnderlayFit Fit, double DistanceMm, List<Vec2> ViewPoints)
+    {
+        public int Needed => UnderlayMath.PointsNeeded(Fit);
+    }
+
+    public PendingFit? Fitting { get; private set; }
+
+    /// <summary>Adds an image and shows it behind each of <paramref name="views"/>, placed as a starting point.</summary>
+    public void ImportUnderlay(EmbeddedImage image, Underlay template, IEnumerable<ViewKind> views)
+    {
+        PushUndo();
+        string id = "img-" + Guid.NewGuid().ToString("N")[..12];
+        Blueprint.Images[id] = image;
+        foreach (var view in views)
+        {
+            var u = template.Clone();
+            u.ImageId = id;
+            UnderlayMath.PlaceInitially(u, image, Blueprint.Params.TotalHeight);
+            Blueprint.Underlays[view] = u;
+        }
+        AfterUnderlayChange();
+    }
+
+    public void RemoveUnderlay(ViewKind view)
+    {
+        if (!Blueprint.Underlays.ContainsKey(view)) return;
+        PushUndo();
+        Blueprint.Underlays.Remove(view);
+        if (Fitting?.View == view) Fitting = null;
+        AfterUnderlayChange();
+    }
+
+    /// <summary>
+    /// Changes display settings of a view's draft. Mirroring flips the image inside the same rectangle, so the
+    /// draft stays where it is on screen.
+    /// </summary>
+    public void SetUnderlayDisplay(ViewKind view, bool? visible = null, double? opacity = null, bool? flipX = null)
+    {
+        if (!Blueprint.Underlays.TryGetValue(view, out var u)) return;
+        PushUndo();
+        if (visible is { } v) u.Visible = v;
+        if (opacity is { } o) u.Opacity = Math.Clamp(o, 0.05, 1);
+        if (flipX is { } f) u.FlipX = f;
+        AfterUnderlayChange();
+    }
+
+    /// <summary>Starts a fit: the next clicks on the canvas go to <see cref="AddFitPoint"/>.</summary>
+    public void StartFit(ViewKind view, UnderlayFit fit, double distanceMm = 0)
+    {
+        if (!Blueprint.Underlays.ContainsKey(view)) return;
+        Fitting = new PendingFit(view, fit, distanceMm, new List<Vec2>());
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void CancelFit()
+    {
+        Fitting = null;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Records a clicked point (world mm) for the fit in progress and applies the fit once enough points are in.
+    /// Returns an error message when the points cannot be used (the fit is then cancelled and nothing changes).
+    /// </summary>
+    public string? AddFitPoint(Vec2 world)
+    {
+        if (Fitting is not { } f) return null;
+        f.ViewPoints.Add(new Vec2(world.X - Scene.ShiftOf(f.View), -world.Y));
+        if (f.ViewPoints.Count < f.Needed)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+            return null;
+        }
+        Fitting = null;
+        var u = Blueprint.Underlays[f.View];
+        var (pw, _) = UnderlayMath.PlaneSize(u, Blueprint.Images[u.ImageId]);
+        var before = u.Clone();
+        PushUndo();
+        try
+        {
+            UnderlayMath.Fit(u, pw, f.Fit, f.ViewPoints, Blueprint.Params.TotalHeight, f.DistanceMm);
+            AfterUnderlayChange();
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            Blueprint.Underlays[f.View] = before;
+            _undo.Pop();
+            Changed?.Invoke(this, EventArgs.Empty);
+            return ex.Message;
+        }
+    }
+
+    /// <summary>World positions of the points clicked so far in the fit in progress.</summary>
+    public IEnumerable<Vec2> FitPointsWorld() => Fitting is { } f
+        ? f.ViewPoints.Select(p => new Vec2(p.X + Scene.ShiftOf(f.View), -p.Y)).ToList()
+        : Enumerable.Empty<Vec2>();
+
+    private ViewKind? _movingUnderlay;
+
+    /// <summary>Starts moving the draft of the view under <paramref name="world"/> (Shift + drag); false when there is none.</summary>
+    public bool BeginUnderlayMove(Vec2 world)
+    {
+        var view = Scene.ViewAt(world.X);
+        if (!Blueprint.Underlays.TryGetValue(view, out var u) || !u.Visible) return false;
+        PushUndo();
+        _movingUnderlay = view;
+        return true;
+    }
+
+    public void MoveUnderlayBy(Vec2 worldDelta)
+    {
+        if (_movingUnderlay is not { } view) return;
+        var u = Blueprint.Underlays[view];
+        u.OffsetX += worldDelta.X;
+        u.OffsetY -= worldDelta.Y;
+        AfterUnderlayChange();
+    }
+
+    public void EndUnderlayMove() => _movingUnderlay = null;
+
+    /// <summary>Scale and position of a view's draft for the numeric panel.</summary>
+    public IReadOnlyList<EditableValue> UnderlayValues(ViewKind view)
+    {
+        if (!Blueprint.Underlays.TryGetValue(view, out var u)) return Array.Empty<EditableValue>();
+        string unit = u.IsRectified ? "倍" : "mm/px";
+        return new[]
+        {
+            UnderlayValue("倍率", unit, () => u.Scale, v => u.Scale = Math.Max(UnderlayMath.MinScale, v)),
+            UnderlayValue("左上の位置（横）", "mm", () => u.OffsetX, v => u.OffsetX = v),
+            UnderlayValue("左上の位置（高さ）", "mm", () => u.OffsetY, v => u.OffsetY = v),
+        };
+    }
+
+    private EditableValue UnderlayValue(string label, string unit, Func<double> get, Action<double> set) =>
+        new(label, unit, get, v =>
+        {
+            PushUndo();
+            set(v);
+            AfterUnderlayChange();
+        });
+
+    /// <summary>Drops embedded images no draft uses any more (call before saving, to keep the file small).</summary>
+    public void PruneImages()
+    {
+        var used = Blueprint.Underlays.Values.Select(u => u.ImageId).ToHashSet();
+        foreach (var id in Blueprint.Images.Keys.Where(id => !used.Contains(id)).ToList())
+            Blueprint.Images.Remove(id);
+    }
+
+    private void AfterUnderlayChange()
+    {
+        IsDirty = true;
+        Rebuild();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public void Undo() => Swap(_undo, _redo);
     public void Redo() => Swap(_redo, _undo);
 
     private void Swap(Stack<string> from, Stack<string> to)
     {
         if (from.Count == 0) return;
-        to.Push(BlueprintJson.Serialize(Blueprint));
+        to.Push(Snapshot());
+        // Images are not in the snapshots (they are large and never change); keep the current ones
+        var images = Blueprint.Images;
         Blueprint = BlueprintJson.Deserialize(from.Pop());
+        Blueprint.Images = images;
         IsDirty = true;
         Rebuild();
         Selected = Selected is null ? null : FindSame(Selected);
@@ -264,7 +437,7 @@ public sealed class EditorSession
 
     private void PushUndo()
     {
-        _undo.Push(BlueprintJson.Serialize(Blueprint));
+        _undo.Push(Snapshot());
         _redo.Clear();
         if (_undo.Count > MaxUndo)
         {
