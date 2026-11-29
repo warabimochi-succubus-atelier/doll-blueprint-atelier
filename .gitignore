@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+dist/
+*.user
+# Claude Code's local settings and worktrees
+.claude/
+
+# Reference images made by other people stay local (README: 参考画像について)
+references/
+
+# Outputs written by the tests for a visual check
+SampleOutputs/

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Actual-size PDF output (docs/SPEC.md 6.5). Uses WPF only to turn the Japanese labels into vector glyph
+    outlines, so the PDF needs no embedded font. Windows only.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>DollBlueprintAtelier.Rendering</RootNamespace>
+    <Product>Doll Blueprint Atelier</Product>
+    <Authors>わらびもちサキュバス工房</Authors>
+    <Company>わらびもちサキュバス工房</Company>
+    <Copyright>© 2026 わらびもちサキュバス工房</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DollBlueprintAtelier.Core\DollBlueprintAtelier.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DollBlueprintAtelier.Tests" />
+  </ItemGroup>
+
+</Project>

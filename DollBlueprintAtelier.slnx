@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="DollBlueprintAtelier.Core/DollBlueprintAtelier.Core.csproj" />
+  <Project Path="DollBlueprintAtelier.Rendering/DollBlueprintAtelier.Rendering.csproj" />
+  <Project Path="DollBlueprintAtelier.Tests/DollBlueprintAtelier.Tests.csproj" />
+  <Project Path="DollBlueprintAtelier/DollBlueprintAtelier.csproj" />
+</Solution>

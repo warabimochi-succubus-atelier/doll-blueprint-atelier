@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Design core of Doll Blueprint Atelier (docs/SPEC.md 9, 10): the design model, proportions, spline geometry,
+    editing logic, sheet layout (calibration scale, grid, tiling) and the SVG / JSON output. No WPF, so the
+    browser version can use it later as it is.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DollBlueprintAtelier</RootNamespace>
+    <Product>Doll Blueprint Atelier</Product>
+    <Authors>わらびもちサキュバス工房</Authors>
+    <Company>わらびもちサキュバス工房</Company>
+    <Copyright>© 2026 わらびもちサキュバス工房</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DollBlueprintAtelier.Tests" />
+  </ItemGroup>
+
+</Project>

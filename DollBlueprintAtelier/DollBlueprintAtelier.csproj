@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <Version>0.1.0</Version>
+    <Title>Doll Blueprint Atelier</Title>
+    <AssemblyTitle>Doll Blueprint Atelier</AssemblyTitle>
+    <Product>Doll Blueprint Atelier</Product>
+    <Authors>わらびもちサキュバス工房</Authors>
+    <Company>わらびもちサキュバス工房</Company>
+    <Copyright>© 2026 わらびもちサキュバス工房</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DollBlueprintAtelier.Rendering\DollBlueprintAtelier.Rendering.csproj" />
+  </ItemGroup>
+
+</Project>

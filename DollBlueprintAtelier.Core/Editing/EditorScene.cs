@@ -1,0 +1,140 @@
+using System.Globalization;
+using DollBlueprintAtelier.Drawing;
+using DollBlueprintAtelier.Geometry;
+using DollBlueprintAtelier.Models;
+using DollBlueprintAtelier.Parts;
+
+namespace DollBlueprintAtelier.Editing;
+
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section }
+
+/// <summary>
+/// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
+/// −height), shared by both views; the side view is shifted right by <see cref="EditorScene.SideShift"/>.
+/// </summary>
+public sealed record Handle(HandleKind Kind, Vec2 Position, string? ContourId = null, int Index = -1,
+    LandmarkId Landmark = default, JointId Joint = default, ViewKind View = ViewKind.Front);
+
+/// <summary>
+/// What the editor draws (SPEC 5): front and side views side by side at the same height, reference lines running
+/// across both, joints, the thigh contours (front view mirrored), section heights and the grab handles.
+/// Stroke widths and text sizes in these items are screen pixels; coordinates are world mm.
+/// </summary>
+public sealed class EditorScene
+{
+    public List<DrawItem> Items { get; } = new();
+    public List<Handle> Handles { get; } = new();
+    public double SideShift { get; }
+    public RectMm Bounds { get; }
+
+    public static readonly Rgb ContourColor = new(30, 70, 160);
+    public static readonly Rgb MirrorColor = Rgb.Gray(175);
+    public static readonly Rgb JointColor = new(190, 110, 40);
+    public static readonly Rgb SectionColor = new(40, 140, 90);
+
+    private EditorScene(double sideShift, RectMm bounds)
+    {
+        SideShift = sideShift;
+        Bounds = bounds;
+    }
+
+    public static double SideShiftFor(Blueprint bp) => Math.Round(bp.Params.TotalHeight * 0.4);
+
+    public static EditorScene Build(Blueprint bp)
+    {
+        double h = bp.Params.TotalHeight;
+        double shift = SideShiftFor(bp);
+        double left = -h * 0.2, right = shift + h * 0.16;
+        var scene = new EditorScene(shift, new RectMm(left - h * 0.1, -h - 10, right - left + h * 0.12, h + 20));
+        scene.Populate(bp, left, right);
+        return scene;
+    }
+
+    private void Populate(Blueprint bp, double left, double right)
+    {
+        var guide = new StrokeStyle(1, Rgb.Gray(150), new[] { 6.0, 4.0 });
+        var axis = new StrokeStyle(1, Rgb.Gray(170), new[] { 10.0, 3.0, 2.0, 3.0 });
+        double top = -bp.Params.TotalHeight - 5;
+
+        // Center line of the body (front) and plumb line (side)
+        Items.Add(new PathItem(PathData.Line(0, top, 0, 5), axis));
+        Items.Add(new PathItem(PathData.Line(SideShift, top, SideShift, 5), axis));
+        Items.Add(new TextItem(new Vec2(0, top - 4), "正面", 14, TextAnchor.Middle, Bold: true));
+        Items.Add(new TextItem(new Vec2(SideShift, top - 4), "側面（右が前）", 14, TextAnchor.Middle, Bold: true));
+
+        // Reference lines across both views
+        foreach (var id in Names.LandmarksTopDown)
+        {
+            double y = -bp.Y(id);
+            Items.Add(new PathItem(PathData.Line(left, y, right, y), guide));
+            Items.Add(new TextItem(new Vec2(left - 2, y), $"{Names.Japanese(id)} {F(bp.Y(id))}", 12, TextAnchor.End, Rgb.Gray(70)));
+            if (id != LandmarkId.Sole)
+                Handles.Add(new Handle(HandleKind.Landmark, new Vec2(left, y), Landmark: id));
+        }
+
+        // Joints: front view on both sides (the left half mirrored), side view once
+        foreach (var (id, j) in bp.Joints)
+        {
+            double y = -BlueprintGeometry.JointY(bp, id);
+            var front = new Vec2(j.X, y);
+            var side = new Vec2(SideShift + j.Z, y);
+            var stroke = new StrokeStyle(1.2, JointColor);
+            Items.Add(new PathItem(PathData.Circle(front, j.Diameter / 2), stroke));
+            if (j.Paired) Items.Add(new PathItem(PathData.Circle(new Vec2(-j.X, y), j.Diameter / 2), new StrokeStyle(1, MirrorColor)));
+            Items.Add(new PathItem(PathData.Circle(side, j.Diameter / 2), stroke));
+            Handles.Add(new Handle(HandleKind.JointCenter, front, Joint: id, View: ViewKind.Front));
+            Handles.Add(new Handle(HandleKind.JointCenter, side, Joint: id, View: ViewKind.Side));
+            Handles.Add(new Handle(HandleKind.JointDiameter, front + new Vec2(j.Diameter / 2, 0), Joint: id, View: ViewKind.Front));
+        }
+
+        foreach (var part in PartCatalog.All) AddPart(bp, part);
+    }
+
+    private void AddPart(Blueprint bp, PartDefinition part)
+    {
+        foreach (var view in new[] { ViewKind.Front, ViewKind.Side })
+        {
+            string posId = view == ViewKind.Front ? part.FrontOuter : part.SideFront;
+            string negId = view == ViewKind.Front ? part.FrontInner : part.SideBack;
+            if (!bp.Contours.TryGetValue(posId, out var pos) || !bp.Contours.TryGetValue(negId, out var neg)) continue;
+            double shift = view == ViewKind.Side ? SideShift : 0;
+
+            Items.Add(new PathItem(Outline(bp, pos, neg, p => new Vec2(p.X + shift, -p.Y)), new StrokeStyle(2, ContourColor)));
+            if (view == ViewKind.Front)
+                Items.Add(new PathItem(Outline(bp, pos, neg, p => new Vec2(-p.X, -p.Y)), new StrokeStyle(1, MirrorColor)));
+
+            foreach (var (id, c) in new[] { (posId, pos), (negId, neg) })
+                for (int i = 0; i < c.Points.Count; i++)
+                {
+                    var p = BlueprintGeometry.PointPosition(bp, c, c.Points[i]);
+                    Handles.Add(new Handle(HandleKind.ControlPoint, new Vec2(p.X + shift, -p.Y), id, i, View: view));
+                }
+        }
+
+        // Section heights (gauge positions)
+        for (int i = 0; i < bp.Sections.Count; i++)
+        {
+            var s = bp.Sections[i];
+            if (s.Part != part.Id) continue;
+            double y = BlueprintGeometry.SectionY(bp, s);
+            var e = BlueprintGeometry.SectionAt(bp, part, y);
+            if (e is null) continue;
+            var style = new StrokeStyle(1, SectionColor, new[] { 3.0, 3.0 });
+            double x1 = e.CenterX + e.Width / 2 + 6, z1 = SideShift + e.CenterZ + e.Depth / 2 + 6;
+            Items.Add(new PathItem(PathData.Line(e.CenterX - e.Width / 2 - 6, -y, x1, -y), style));
+            Items.Add(new PathItem(PathData.Line(SideShift + e.CenterZ - e.Depth / 2 - 6, -y, z1, -y), style));
+            Items.Add(new TextItem(new Vec2(z1 + 2, -y + 4), $"断面{s.Label}", 12, TextAnchor.Start, SectionColor));
+            Handles.Add(new Handle(HandleKind.Section, new Vec2(x1, -y), Index: i));
+        }
+    }
+
+    private static PathData Outline(Blueprint bp, Contour pos, Contour neg, Func<Vec2, Vec2> map)
+    {
+        var a = BlueprintGeometry.Curve(bp, pos).Select(b => new CubicBezier(map(b.P0), map(b.C1), map(b.C2), map(b.P1)));
+        var b = BlueprintGeometry.Curve(bp, neg).Reverse()
+            .Select(q => new CubicBezier(map(q.P1), map(q.C2), map(q.C1), map(q.P0)));
+        return new PathData().AppendBeziers(a, false).AppendBeziers(b, true).Close();
+    }
+
+    internal static string F(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+}

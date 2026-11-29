@@ -1,0 +1,159 @@
+using System.Globalization;
+using DollBlueprintAtelier.Drawing;
+using DollBlueprintAtelier.Geometry;
+using DollBlueprintAtelier.Models;
+using DollBlueprintAtelier.Parts;
+
+namespace DollBlueprintAtelier.Sheets;
+
+/// <summary>
+/// Part template (SPEC 6.3): front and side view side by side at the same height, cut outline, joint circles,
+/// axis center line, reference lines and section heights. Paired parts are drawn for the left side only.
+/// </summary>
+public static class PartSheetBuilder
+{
+    public const double ViewGapMm = 28;
+    /// <summary>How far the axis and reference lines run past the outline.</summary>
+    public const double OverrunMm = 7;
+
+    public static SheetSpec Build(Blueprint bp, PartDefinition part)
+    {
+        var items = new List<DrawItem>();
+
+        // View space (x or z, y up) → sheet space (y down). The side view sits to the right of the front view.
+        var frontBox = ViewBounds(bp, part, ViewKind.Front);
+        var sideBox = ViewBounds(bp, part, ViewKind.Side);
+        double sideShift = frontBox.Right + ViewGapMm - sideBox.X;
+        Vec2 MapFront(Vec2 p) => new(p.X, -p.Y);
+        Vec2 MapSide(Vec2 p) => new(p.X + sideShift, -p.Y);
+
+        double yTop = Math.Max(BlueprintGeometry.JointY(bp, part.TopJoint), bp.Y(part.Top));
+        double left = frontBox.X - OverrunMm, right = sideBox.Right + sideShift + OverrunMm;
+
+        // Reference lines across both views, with name and height
+        foreach (var lm in new[] { part.Top, part.Bottom })
+        {
+            double y = -bp.Y(lm);
+            items.Add(new PathItem(PathData.Line(left, y, right, y), StrokeStyle.Guide));
+            items.Add(new TextItem(new Vec2(left - 1.5, y + 0.9), $"{Names.Japanese(lm)}", 2.6, TextAnchor.End, Rgb.Gray(50)));
+            items.Add(new TextItem(new Vec2(left - 1.5, y + 4.2), $"足裏から {F(bp.Y(lm))} mm", 2.1, TextAnchor.End, Rgb.Gray(80)));
+        }
+
+        DrawView(items, bp, part, ViewKind.Front, MapFront);
+        DrawView(items, bp, part, ViewKind.Side, MapSide);
+
+        // Section heights (gauge positions)
+        foreach (var s in bp.Sections.Where(s => s.Part == part.Id))
+        {
+            double y = BlueprintGeometry.SectionY(bp, s);
+            var e = BlueprintGeometry.SectionAt(bp, part, y);
+            if (e is null) continue;
+            var sectionStyle = new StrokeStyle(0.15, Rgb.Gray(60), new[] { 0.8, 0.8 });
+            var fa = MapFront(new Vec2(e.CenterX - e.Width / 2 - 4, y));
+            var fb = MapFront(new Vec2(e.CenterX + e.Width / 2 + 4, y));
+            var sa = MapSide(new Vec2(e.CenterZ - e.Depth / 2 - 4, y));
+            var sb = MapSide(new Vec2(e.CenterZ + e.Depth / 2 + 4, y));
+            items.Add(new PathItem(PathData.Line(fa, fb), sectionStyle));
+            items.Add(new PathItem(PathData.Line(sa, sb), sectionStyle));
+            items.Add(new TextItem(fb + new Vec2(1, 0.9), $"断面{s.Label}", 2.3, TextAnchor.Start, Rgb.Gray(50)));
+            items.Add(new TextItem(sb + new Vec2(1, 0.9), $"断面{s.Label}", 2.3, TextAnchor.Start, Rgb.Gray(50)));
+        }
+
+        // View titles above each view
+        double titleY = -yTop - bp.Joints[part.TopJoint].Diameter / 2 - 5;
+        items.Add(new TextItem(new Vec2((frontBox.X + frontBox.Right) / 2, titleY), "正面", 3.2, TextAnchor.Middle, Bold: true));
+        items.Add(new TextItem(new Vec2((sideBox.X + sideBox.Right) / 2 + sideShift, titleY), "側面", 3.2, TextAnchor.Middle, Bold: true));
+
+        // Grid lines through the top joint center of the front view, so the grid can be used to measure from it
+        var gridOrigin = MapFront(BlueprintGeometry.JointCenter(bp, part.TopJoint, ViewKind.Front));
+
+        var notes = new List<string>();
+        if (part.Paired)
+            notes.Add("左右共通：左側（人形の左）を出力しています。反対側は型紙を裏返して使ってください。");
+        notes.Add("太い実線が切り取り線、一点鎖線が中心線（関節の中心を結ぶ軸）、灰色の円が関節球（直径つき）。上下の端は関節の中心で切っています。");
+
+        return new SheetSpec
+        {
+            Title = $"{part.Name} 型紙（正面・側面）",
+            Notes = notes,
+            Content = items,
+            GridOrigin = gridOrigin,
+        };
+    }
+
+    private static void DrawView(List<DrawItem> items, Blueprint bp, PartDefinition part, ViewKind view, Func<Vec2, Vec2> map)
+    {
+        string posId = view == ViewKind.Front ? part.FrontOuter : part.SideFront;
+        string negId = view == ViewKind.Front ? part.FrontInner : part.SideBack;
+        if (!bp.Contours.TryGetValue(posId, out var pos) || !bp.Contours.TryGetValue(negId, out var neg)) return;
+
+        // Joint circles (behind the outline) with their diameter
+        foreach (var jid in new[] { part.BottomJoint, part.TopJoint })
+        {
+            var j = bp.Joints[jid];
+            var c = map(BlueprintGeometry.JointCenter(bp, jid, view));
+            items.Add(new PathItem(PathData.Circle(c, j.Diameter / 2), new StrokeStyle(0.15, Rgb.Gray(140))));
+            items.Add(new PathItem(new PathData().MoveTo(c + new Vec2(-1.5, 0)).LineTo(c + new Vec2(1.5, 0))
+                .MoveTo(c + new Vec2(0, -1.5)).LineTo(c + new Vec2(0, 1.5)), new StrokeStyle(0.15, Rgb.Gray(60))));
+        }
+
+        // Closed cut outline: positive side upward, across the top, negative side downward, across the bottom
+        var posCurve = BlueprintGeometry.Curve(bp, pos).Select(b => MapBezier(b, map)).ToList();
+        var negCurve = BlueprintGeometry.Curve(bp, neg).Select(b => MapBezier(b, map)).Reverse()
+            .Select(b => new CubicBezier(b.P1, b.C2, b.C1, b.P0)).ToList();
+        var outline = new PathData().AppendBeziers(posCurve, continueFigure: false).AppendBeziers(negCurve, continueFigure: true).Close();
+        items.Add(new PathItem(outline, StrokeStyle.Cut));
+
+        // Axis center line through the joint centers, a little past both ends
+        var a = map(BlueprintGeometry.JointCenter(bp, part.BottomJoint, view));
+        var b2 = map(BlueprintGeometry.JointCenter(bp, part.TopJoint, view));
+        var dir = (b2 - a) / Math.Max(Vec2.Distance(a, b2), 1e-6);
+        double runBottom = bp.Joints[part.BottomJoint].Diameter / 2 + OverrunMm;
+        double runTop = bp.Joints[part.TopJoint].Diameter / 2 + OverrunMm;
+        items.Add(new PathItem(PathData.Line(a - dir * runBottom, b2 + dir * runTop), StrokeStyle.CenterLine));
+
+        // Joint diameters next to the circles
+        foreach (var (jid, c) in new[] { (part.BottomJoint, a), (part.TopJoint, b2) })
+        {
+            var j = bp.Joints[jid];
+            double below = jid == part.BottomJoint ? 1 : -1;
+            items.Add(new TextItem(c + new Vec2(j.Diameter / 2 + 1.5, below * (j.Diameter / 2) + (below > 0 ? 2.5 : -1)),
+                $"{Names.Japanese(jid)} φ{F(j.Diameter)}", 2.1, TextAnchor.Start, Rgb.Gray(90)));
+        }
+
+        // Which side is which
+        var mid = BlueprintGeometry.Sampled(bp, pos);
+        var midNeg = BlueprintGeometry.Sampled(bp, neg);
+        if (mid.Count > 0 && midNeg.Count > 0)
+        {
+            // Between the section lines (which sit at 25 / 50 / 75 %), so the labels do not collide
+            var p = map(mid[mid.Count * 3 / 8]);
+            var n = map(midNeg[midNeg.Count * 3 / 8]);
+            string posLabel = view == ViewKind.Front ? "外側" : "前";
+            string negLabel = view == ViewKind.Front ? "内側" : "後";
+            items.Add(new TextItem(p + new Vec2(2, 1), posLabel, 2.6, TextAnchor.Start, Rgb.Gray(70)));
+            items.Add(new TextItem(n + new Vec2(-2, 1), negLabel, 2.6, TextAnchor.End, Rgb.Gray(70)));
+        }
+    }
+
+    /// <summary>Bounds of a view (outline and joint circles) in view space with y up.</summary>
+    public static RectMm ViewBounds(Blueprint bp, PartDefinition part, ViewKind view)
+    {
+        var pts = new List<Vec2>();
+        foreach (var id in part.ContourIds)
+            if (bp.Contours.TryGetValue(id, out var c) && c.View == view)
+                pts.AddRange(BlueprintGeometry.Sampled(bp, c));
+        foreach (var jid in new[] { part.BottomJoint, part.TopJoint })
+        {
+            var c = BlueprintGeometry.JointCenter(bp, jid, view);
+            double r = bp.Joints[jid].Diameter / 2;
+            pts.Add(c + new Vec2(-r, -r));
+            pts.Add(c + new Vec2(r, r));
+        }
+        return RectMm.FromPoints(pts);
+    }
+
+    private static CubicBezier MapBezier(CubicBezier b, Func<Vec2, Vec2> map) => new(map(b.P0), map(b.C1), map(b.C2), map(b.P1));
+
+    internal static string F(double mm) => mm.ToString("0.0", CultureInfo.InvariantCulture);
+}
