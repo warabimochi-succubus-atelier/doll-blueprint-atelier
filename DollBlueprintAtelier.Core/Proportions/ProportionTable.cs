@@ -31,6 +31,10 @@ public static class ProportionTable
         [LandmarkId.Crotch] = 0.57,
         [LandmarkId.Knee] = 0.29,
         [LandmarkId.Ankle] = 0.045,
+        // Arm (D11): elbow near the waist, wrist near the crotch, hand about 0.135 of the chin height long
+        [LandmarkId.Elbow] = 0.70,
+        [LandmarkId.Wrist] = 0.55,
+        [LandmarkId.Fingertip] = 0.415,
     };
 
     /// <summary>Joint as fractions of the total height: diameter, front x, side z, and the line it follows.</summary>
@@ -39,9 +43,10 @@ public static class ProportionTable
     public static readonly IReadOnlyDictionary<JointId, JointRatio> Joints = new Dictionary<JointId, JointRatio>
     {
         [JointId.Neck] = new(LandmarkId.Neck, 0, 0.038, 0, 0, false),
-        [JointId.Shoulder] = new(LandmarkId.Shoulder, -0.012, 0.045, 0.085, 0, true),
-        [JointId.Elbow] = new(LandmarkId.Waist, 0, 0.032, 0.095, 0, true),
-        [JointId.Wrist] = new(LandmarkId.Crotch, 0, 0.022, 0.10, 0, true),
+        // Arm joints sit on the arm's reference lines, so the arm parts are cut at the joint centers (D11)
+        [JointId.Shoulder] = new(LandmarkId.Shoulder, 0, 0.045, 0.085, 0, true),
+        [JointId.Elbow] = new(LandmarkId.Elbow, 0, 0.032, 0.105, 0, true),
+        [JointId.Wrist] = new(LandmarkId.Wrist, 0, 0.022, 0.11, 0, true),
         [JointId.Hip] = new(LandmarkId.Hip, 0, 0.065, 0.045, 0, true),
         [JointId.Knee] = new(LandmarkId.Knee, 0, 0.048, 0.032, 0.005, true),
         [JointId.Ankle] = new(LandmarkId.Ankle, 0, 0.030, 0.028, 0, true),
@@ -80,6 +85,33 @@ public static class ProportionTable
             new(0.55, 0.084, 0, 0.050, 0.070),
             new(0.80, 0.073, 0, 0.048, 0.055),
             new(1.00, 0.064, 0, 0.045, 0.040),
+        },
+        // Upper arm: elbow (t = 0) to shoulder joint (t = 1)
+        ["upperarm"] = new ContourRow[]
+        {
+            new(0.00, 0.017, 0.015, 0.016, 0.017),
+            new(0.30, 0.019, 0.017, 0.018, 0.019),
+            new(0.60, 0.022, 0.019, 0.020, 0.021),
+            new(0.85, 0.024, 0.020, 0.022, 0.023),
+            new(1.00, 0.022, 0.018, 0.022, 0.023),
+        },
+        // Forearm: wrist (t = 0) to elbow (t = 1); thickest a little below the elbow
+        ["forearm"] = new ContourRow[]
+        {
+            new(0.00, 0.011, 0.010, 0.012, 0.011),
+            new(0.40, 0.015, 0.013, 0.016, 0.015),
+            new(0.75, 0.018, 0.016, 0.018, 0.018),
+            new(1.00, 0.017, 0.015, 0.016, 0.017),
+        },
+        // Hand: fingertips (t = 0) to wrist (t = 1). Palm toward the body: the front view shows the thickness, the
+        // side view the width (front = thumb side)
+        ["hand"] = new ContourRow[]
+        {
+            new(0.00, 0.004, 0.004, 0.010, 0.010),
+            new(0.30, 0.008, 0.008, 0.020, 0.019),
+            new(0.60, 0.011, 0.010, 0.024, 0.020),
+            new(0.85, 0.011, 0.010, 0.020, 0.016),
+            new(1.00, 0.011, 0.010, 0.012, 0.011),
         },
         // Thigh: knee (t = 0) to hip joint (t = 1)
         ["thigh"] = new ContourRow[]
@@ -144,12 +176,37 @@ public static class ProportionTable
         (0.05, -0.42),
     };
 
+    /// <summary>
+    /// Palm shape (D11), once around from the wrist: up the thumb side, round the thumb, into the notch between thumb
+    /// and fingers, down to the fingertips and back up the little-finger side. u from the wrist (0) to the fingertips
+    /// (1), s across (1 = widest thumb side of the side view, −1 = widest little-finger side).
+    /// </summary>
+    public static readonly IReadOnlyList<(double U, double S)> PalmOutline = new[]
+    {
+        (0.00, 0.55),
+        (0.20, 0.85),
+        (0.40, 1.00),
+        (0.58, 0.95),
+        (0.62, 0.75),
+        (0.50, 0.58),
+        (0.38, 0.40),
+        (0.55, 0.42),
+        (0.85, 0.38),
+        (1.00, -0.05),
+        (0.93, -0.60),
+        (0.66, -0.95),
+        (0.35, -1.00),
+        (0.00, -0.60),
+    };
+
     /// <summary>Default gauge heights per part (t from the part's bottom line). Labels run on across parts.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<(string Label, double T)>> Sections =
         new Dictionary<string, IReadOnlyList<(string Label, double T)>>
         {
             ["chest"] = new[] { ("G", 0.75), ("H", 0.55), ("I", 0.30) },
             ["pelvis"] = new[] { ("J", 0.80), ("K", 0.55), ("L", 0.32) },
+            ["upperarm"] = new[] { ("M", 0.80), ("N", 0.50), ("O", 0.20) },
+            ["forearm"] = new[] { ("P", 0.75), ("Q", 0.45), ("R", 0.20) },
             ["thigh"] = new[] { ("A", 0.75), ("B", 0.50), ("C", 0.25) },
             ["shin"] = new[] { ("D", 0.70), ("E", 0.45), ("F", 0.20) },
             // The foot has no gauges (SPEC 11.1 D8)

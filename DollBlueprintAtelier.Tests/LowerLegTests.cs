@@ -23,7 +23,7 @@ public class LowerLegTests
         foreach (var part in PartCatalog.All)
             foreach (var id in part.ContourIds)
                 Assert.True(bp.Contours.ContainsKey(id), id);
-        Assert.Equal(new[] { "G", "H", "I", "J", "K", "L", "A", "B", "C", "D", "E", "F" }, bp.Sections.Select(s => s.Label));
+        Assert.Equal(new[] { "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "A", "B", "C", "D", "E", "F" }, bp.Sections.Select(s => s.Label));
         Assert.DoesNotContain(bp.Sections, s => s.Part == "foot");
     }
 
@@ -82,15 +82,16 @@ public class LowerLegTests
     {
         var bp = BlueprintGenerator.Create("1/4", 6.5);
         var pages = OutputDocument.ForParts(bp, PartCatalog.All, Date);
-        // chest, hips, thigh, shin: template + gauges each; foot: template only
-        Assert.Equal(9, pages.Count);
+        // chest, hips, upper arm, forearm, thigh, shin: template + gauges each; hand, foot: template only
+        Assert.Equal(14, pages.Count);
         var titles = pages.Select(p => p.Items.OfType<TextItem>().First().Text).ToList();
         Assert.Equal(new[]
         {
             "胸 型紙（正面・側面）", "胸 断面ゲージ", "腰 型紙（正面・側面）", "腰 断面ゲージ",
+            "上腕 型紙（正面・側面）", "上腕 断面ゲージ", "前腕 型紙（正面・側面）", "前腕 断面ゲージ", "手 型紙（正面・側面）",
             "太もも 型紙（正面・側面）", "太もも 断面ゲージ", "すね 型紙（正面・側面）", "すね 断面ゲージ", "足 型紙（正面・側面）",
         }, titles);
-        Assert.Contains("ページ 9/9", pages[8].Items.OfType<TextItem>().Select(t => t.Text));
+        Assert.Contains("ページ 14/14", pages[13].Items.OfType<TextItem>().Select(t => t.Text));
     }
 
     [Fact]
@@ -109,7 +110,7 @@ public class LowerLegTests
         Assert.Equal(99, back.Contours[PartCatalog.Thigh.FrontOuter].Points[2].Offset);
         Assert.True(back.Contours.ContainsKey(PartCatalog.Shin.SideBack));
         Assert.True(back.Contours.ContainsKey(PartCatalog.Foot.SideFront));
-        Assert.Equal(12, back.Sections.Count);
+        Assert.Equal(18, back.Sections.Count);
     }
 
     [Fact]

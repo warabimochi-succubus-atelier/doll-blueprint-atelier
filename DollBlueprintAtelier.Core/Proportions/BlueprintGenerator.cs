@@ -48,13 +48,20 @@ public static class BlueprintGenerator
         bp.Sections = new List<Section>();
         foreach (var part in PartCatalog.All) AddPartDefaults(bp, part);
         bp.FootSole = DefaultFootSole(total);
+        bp.Palm = DefaultPalm();
     }
+
+    /// <summary>Default palm shape (D11).</summary>
+    public static PalmShape DefaultPalm() => new()
+    {
+        Outline = ProportionTable.PalmOutline.Select(p => new ShapePoint(p.U, p.S)).ToList(),
+    };
 
     /// <summary>Default curved sole and sole outline (SPEC 6.3, D9).</summary>
     public static FootSole DefaultFootSole(double totalHeight) => new()
     {
         Profile = ProportionTable.SoleProfile.Select(p => new SoleProfilePoint(p.U, Round(p.Lift * totalHeight))).ToList(),
-        Outline = ProportionTable.SoleOutline.Select(p => new SoleOutlinePoint(p.U, p.S)).ToList(),
+        Outline = ProportionTable.SoleOutline.Select(p => new ShapePoint(p.U, p.S)).ToList(),
     };
 
     /// <summary>
@@ -65,6 +72,7 @@ public static class BlueprintGenerator
     public static bool EnsureParts(Blueprint bp)
     {
         bool added = false;
+        added |= EnsureArmLandmarks(bp);
         // Joints added in later versions (e.g. the waist joint of the torso)
         foreach (var (id, r) in ProportionTable.Joints)
         {
@@ -87,6 +95,11 @@ public static class BlueprintGenerator
             added = true;
         }
         bp.FootSole.Profile.Sort((a, b) => a.U.CompareTo(b.U));
+        if (bp.Palm is null || bp.Palm.IsEmpty)
+        {
+            bp.Palm = DefaultPalm();
+            added = true;
+        }
         return added;
     }
 
@@ -116,6 +129,37 @@ public static class BlueprintGenerator
 
         void Add(string contourId, double t, double ratio) =>
             c[contourId].Points.Add(new ControlPoint(part.Bottom, part.Top, t, Round(ratio * total)));
+    }
+
+    /// <summary>
+    /// Files from before the arm's reference lines (D11): put the elbow and wrist lines where those joints are, tie the
+    /// joints to them, and add the fingertip line a hand's length below the wrist.
+    /// </summary>
+    private static bool EnsureArmLandmarks(Blueprint bp)
+    {
+        bool added = false;
+        double chin = bp.Y(LandmarkId.Chin);
+        foreach (var (lm, jid) in new[] { (LandmarkId.Elbow, JointId.Elbow), (LandmarkId.Wrist, JointId.Wrist) })
+        {
+            if (bp.Landmarks.ContainsKey(lm)) continue;
+            double y = bp.Joints.TryGetValue(jid, out var j)
+                ? bp.Y(j.Landmark) + j.YOffset
+                : chin * ProportionTable.BodyFractions[lm];
+            bp.Landmarks[lm] = Round(y);
+            if (j is not null)
+            {
+                j.Landmark = lm;
+                j.YOffset = 0;
+            }
+            added = true;
+        }
+        if (!bp.Landmarks.ContainsKey(LandmarkId.Fingertip))
+        {
+            double hand = chin * (ProportionTable.BodyFractions[LandmarkId.Wrist] - ProportionTable.BodyFractions[LandmarkId.Fingertip]);
+            bp.Landmarks[LandmarkId.Fingertip] = Round(Math.Max(1, bp.Y(LandmarkId.Wrist) - hand));
+            added = true;
+        }
+        return added;
     }
 
     private static Joint NewJoint(ProportionTable.JointRatio r, double total) => new()

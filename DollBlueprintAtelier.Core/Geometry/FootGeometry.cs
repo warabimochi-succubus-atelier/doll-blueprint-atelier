@@ -73,11 +73,11 @@ public static class FootGeometry
     /// Sole outline in "sole space": x = z of the side view (heel left, toe right), y = distance across the foot from
     /// the center line, positive toward the outer side.
     /// </summary>
-    public static Vec2 OutlinePoint(FootFrame f, SoleOutlinePoint p) =>
+    public static Vec2 OutlinePoint(FootFrame f, ShapePoint p) =>
         new(f.HeelZ + f.Length * p.U, p.S >= 0 ? p.S * f.OuterWidth : p.S * f.InnerWidth);
 
     /// <summary>Inverse of <see cref="OutlinePoint"/>, clamped to the frame.</summary>
-    public static SoleOutlinePoint OutlineFraction(FootFrame f, Vec2 sole) => new(
+    public static ShapePoint OutlineFraction(FootFrame f, Vec2 sole) => new(
         Math.Clamp((sole.X - f.HeelZ) / Math.Max(f.Length, 1e-6), 0, 1),
         Math.Clamp(sole.Y >= 0 ? sole.Y / f.OuterWidth : sole.Y / f.InnerWidth, -1, 1));
 

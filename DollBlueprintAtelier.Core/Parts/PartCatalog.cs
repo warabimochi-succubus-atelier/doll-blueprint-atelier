@@ -77,6 +77,33 @@ public static class PartCatalog
         Symmetric: true,
         ExtraJoints: new[] { JointId.Hip });
 
+    /// <summary>Upper arm: shoulder joint center to elbow joint center (SPEC 11.1 D11).</summary>
+    public static readonly PartDefinition UpperArm = new(
+        Id: "upperarm", Name: "上腕",
+        Bottom: LandmarkId.Elbow, Top: LandmarkId.Shoulder,
+        BottomJoint: JointId.Elbow, TopJoint: JointId.Shoulder,
+        Paired: true,
+        CutNote: "上下の端は関節の中心で切っています。");
+
+    /// <summary>Forearm: elbow joint center to wrist joint center (SPEC 11.1 D11).</summary>
+    public static readonly PartDefinition Forearm = new(
+        Id: "forearm", Name: "前腕",
+        Bottom: LandmarkId.Wrist, Top: LandmarkId.Elbow,
+        BottomJoint: JointId.Wrist, TopJoint: JointId.Elbow,
+        Paired: true,
+        CutNote: "上下の端は関節の中心で切っています。");
+
+    /// <summary>
+    /// Hand: wrist joint center to the fingertips, palm toward the body (SPEC 11.1 D11). The palm shape is drawn
+    /// beside the side view and scaled to the hand.
+    /// </summary>
+    public static readonly PartDefinition Hand = new(
+        Id: "hand", Name: "手",
+        Bottom: LandmarkId.Fingertip, Top: LandmarkId.Wrist,
+        BottomJoint: null, TopJoint: JointId.Wrist,
+        Paired: true,
+        CutNote: "上端は手首関節の中心、下端は指先です（手のひらを体に向けた向き）。");
+
     /// <summary>Thigh: hip joint center to knee joint center (SPEC 11.1 D4).</summary>
     public static readonly PartDefinition Thigh = new(
         Id: "thigh", Name: "太もも",
@@ -105,7 +132,7 @@ public static class PartCatalog
         CutNote: "上端は足首関節の中心、下端は足裏です。");
 
     /// <summary>All parts, from the top of the body down.</summary>
-    public static readonly IReadOnlyList<PartDefinition> All = new[] { Chest, Pelvis, Thigh, Shin, Foot };
+    public static readonly IReadOnlyList<PartDefinition> All = new[] { Chest, Pelvis, UpperArm, Forearm, Hand, Thigh, Shin, Foot };
 
     public static PartDefinition? Find(string id) => All.FirstOrDefault(p => p.Id == id);
 

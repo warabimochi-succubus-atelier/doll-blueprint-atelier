@@ -33,6 +33,9 @@ public sealed class Blueprint
     /// <summary>The underside of the foot: curved side-view sole and the sole outline (SPEC 6.3, D9).</summary>
     public FootSole FootSole { get; set; } = new();
 
+    /// <summary>The palm shape (SPEC 6.3, D11).</summary>
+    public PalmShape Palm { get; set; } = new();
+
     public PrintSettings Print { get; set; } = new();
 
     /// <summary>Paper drafts behind the views (SPEC 5.1), at most one per view.</summary>

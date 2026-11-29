@@ -7,7 +7,7 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
-public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline }
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmOutline }
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
@@ -34,6 +34,7 @@ public sealed class EditorScene
     public List<DrawItem> Items { get; } = new();
     public List<Handle> Handles { get; } = new();
     public double SideShift { get; }
+    private IReadOnlySet<string> _hidden = new HashSet<string>();
     public RectMm Bounds { get; }
 
     /// <summary>World y of the sole view's center line (below the side view's foot), or NaN without a foot.</summary>
@@ -42,10 +43,17 @@ public sealed class EditorScene
     /// <summary>Gap between the side view's sole line and the sole view, as a fraction of the total height.</summary>
     public const double SoleViewGap = 0.035;
 
+    /// <summary>World x of the palm view's center line (right of the side view, at the hand's height).</summary>
+    public double PalmCenterX { get; private set; } = double.NaN;
+
+    /// <summary>Right end of the reference lines; the arm's lines are labeled beyond it.</summary>
+    public double LinesRight { get; private set; }
+
     public static readonly Rgb ContourColor = new(30, 70, 160);
     public static readonly Rgb MirrorColor = Rgb.Gray(175);
     public static readonly Rgb JointColor = new(190, 110, 40);
     public static readonly Rgb SectionColor = new(40, 140, 90);
+    public static readonly Rgb ArmLineColor = new(150, 100, 170);
 
     private EditorScene(double sideShift, RectMm bounds)
     {
@@ -55,13 +63,19 @@ public sealed class EditorScene
 
     public static double SideShiftFor(Blueprint bp) => Math.Round(bp.Params.TotalHeight * 0.4);
 
-    public static EditorScene Build(Blueprint bp)
+    public static EditorScene Build(Blueprint bp) => Build(bp, new HashSet<string>());
+
+    /// <param name="hiddenParts">Ids of parts not shown (e.g. the arms, which cover the torso in the side view).</param>
+    public static EditorScene Build(Blueprint bp, IReadOnlySet<string> hiddenParts)
     {
         double h = bp.Params.TotalHeight;
         double shift = SideShiftFor(bp);
-        double left = -h * 0.2, right = shift + h * 0.16;
+        // Right of the side view: room for the palm view and the arm's line labels
+        double left = -h * 0.2, right = shift + h * 0.3;
         // Below the sole: room for the sole view under the side view's foot
-        var scene = new EditorScene(shift, new RectMm(left - h * 0.1, -h - 10, right - left + h * 0.12, h + 20 + h * 0.13));
+        var scene = new EditorScene(shift, new RectMm(left - h * 0.1, -h - 10, right - left + h * 0.2, h + 20 + h * 0.13));
+        scene.LinesRight = right;
+        scene._hidden = hiddenParts;
         scene.Populate(bp, left, right);
         return scene;
     }
@@ -97,10 +111,20 @@ public sealed class EditorScene
         Items.Add(new TextItem(new Vec2(0, top - 4), "正面", 14, TextAnchor.Middle, Bold: true));
         Items.Add(new TextItem(new Vec2(SideShift, top - 4), "側面（右が前）", 14, TextAnchor.Middle, Bold: true));
 
-        // Reference lines across both views
-        foreach (var id in Names.LandmarksTopDown)
+        // Reference lines across both views. The body's are labeled and grabbed on the left; the arm's own lines
+        // (elbow, wrist, fingertips) in another color on the right, so an elbow near the waist does not hide it.
+        var armGuide = new StrokeStyle(1, ArmLineColor, new[] { 6.0, 4.0 });
+        foreach (var id in Names.AllLandmarks)
         {
+            if (!bp.Landmarks.ContainsKey(id)) continue;
             double y = -bp.Y(id);
+            if (Names.IsArmOnly(id))
+            {
+                Items.Add(new PathItem(PathData.Line(left, y, right, y), armGuide));
+                Items.Add(new TextItem(new Vec2(right + 12, y + 4), $"{Names.Japanese(id)} {F(bp.Y(id))}", 12, TextAnchor.Start, ArmLineColor));
+                Handles.Add(new Handle(HandleKind.Landmark, new Vec2(right, y), Landmark: id));
+                continue;
+            }
             Items.Add(new PathItem(PathData.Line(left, y, right, y), guide));
             Items.Add(new TextItem(new Vec2(left - 2, y), $"{Names.Japanese(id)} {F(bp.Y(id))}", 12, TextAnchor.End, Rgb.Gray(70)));
             if (id != LandmarkId.Sole)
@@ -122,8 +146,36 @@ public sealed class EditorScene
             Handles.Add(new Handle(HandleKind.JointDiameter, front + new Vec2(j.Diameter / 2, 0), Joint: id, View: ViewKind.Front));
         }
 
-        foreach (var part in PartCatalog.All) AddPart(bp, part);
-        AddSoleView(bp);
+        foreach (var part in PartCatalog.All.Where(p => !_hidden.Contains(p.Id))) AddPart(bp, part);
+        if (!_hidden.Contains(PartCatalog.Foot.Id)) AddSoleView(bp);
+        if (!_hidden.Contains(PartCatalog.Hand.Id)) AddPalmView(bp);
+    }
+
+    /// <summary>
+    /// The palm shape (SPEC 6.3, D11) right of the side view, at the hand's height: wrist and fingertips line up with
+    /// the side view's hand. Thumb side to the right (the side view's front). Its size comes from the side view.
+    /// </summary>
+    private void AddPalmView(Blueprint bp)
+    {
+        if (HandGeometry.Frame(bp) is not { } f || bp.Palm.IsEmpty) return;
+        double h = bp.Params.TotalHeight;
+        PalmCenterX = SideShift + h * 0.2;
+        Vec2 Map(Vec2 palm) => new(PalmCenterX + palm.X, -palm.Y);
+
+        var link = new StrokeStyle(1, Rgb.Gray(190), new[] { 2.0, 3.0 });
+        foreach (double y in new[] { f.WristY, f.TipY })
+            Items.Add(new PathItem(PathData.Line(SideShift + f.AxisZ + f.FrontWidth, -y, PalmCenterX - f.BackWidth, -y), link));
+
+        var curve = HandGeometry.OutlineCurve(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
+        Items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), new StrokeStyle(2, ContourColor)));
+        var axis = new StrokeStyle(1, Rgb.Gray(170), new[] { 10.0, 3.0, 2.0, 3.0 });
+        Items.Add(new PathItem(PathData.Line(Map(new Vec2(0, f.WristY + 5)), Map(new Vec2(0, f.TipY - 5))), axis));
+        Items.Add(new TextItem(Map(new Vec2(0, f.WristY + 7)), "手のひら", 12, TextAnchor.Middle, Rgb.Gray(70), Bold: true));
+        Items.Add(new TextItem(Map(new Vec2(f.FrontWidth + 3, (f.WristY + f.TipY) / 2)), "親指側", 11, TextAnchor.Start, Rgb.Gray(90)));
+
+        var pts = HandGeometry.OutlinePoints(bp, f);
+        for (int i = 0; i < pts.Count; i++)
+            Handles.Add(new Handle(HandleKind.PalmOutline, Map(pts[i]), Index: i, View: ViewKind.Side));
     }
 
     /// <summary>

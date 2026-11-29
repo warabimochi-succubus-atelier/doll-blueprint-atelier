@@ -13,7 +13,19 @@ public sealed class FootSole
     public List<SoleProfilePoint> Profile { get; set; } = new();
 
     /// <summary>Points of the closed sole outline seen from below, in order around it.</summary>
-    public List<SoleOutlinePoint> Outline { get; set; } = new();
+    public List<ShapePoint> Outline { get; set; } = new();
+
+    public bool IsEmpty => Outline.Count < 3;
+}
+
+/// <summary>
+/// The palm shape (SPEC 6.3, D11): a mitten outline (four fingers together, the thumb apart) stored as fractions, so it
+/// stretches with the hand. U runs from the wrist (0) to the fingertips (1); S across the hand, positive toward the
+/// thumb (the side view's front), 1 = the side view's widest front side, −1 = its widest back side.
+/// </summary>
+public sealed class PalmShape
+{
+    public List<ShapePoint> Outline { get; set; } = new();
 
     public bool IsEmpty => Outline.Count < 3;
 }
@@ -30,14 +42,14 @@ public sealed class SoleProfilePoint
     public SoleProfilePoint(double u, double lift) { U = u; Lift = lift; }
 }
 
-/// <summary>A point of the sole outline seen from below.</summary>
+/// <summary>A point of a shape stored as fractions of a frame: the sole outline (D9) or the palm shape (D11).</summary>
 /// <param name="U">Along the foot: 0 = back of the heel, 1 = tip of the toe (from the side view).</param>
 /// <param name="S">Across the foot: 0 = on the center line, 1 = as far out as the front view's outer side, −1 = as far in as its inner side.</param>
-public sealed class SoleOutlinePoint
+public sealed class ShapePoint
 {
     public double U { get; set; }
     public double S { get; set; }
 
-    public SoleOutlinePoint() { }
-    public SoleOutlinePoint(double u, double s) { U = u; S = s; }
+    public ShapePoint() { }
+    public ShapePoint(double u, double s) { U = u; S = s; }
 }

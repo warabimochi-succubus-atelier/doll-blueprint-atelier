@@ -44,6 +44,13 @@ public partial class MainWindow : Window
         _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create("1/4", 6.5));
         _session.Changed += (_, _) => RefreshPanel();
         Canvas.Session = _session;
+        foreach (var part in PartCatalog.All)
+        {
+            var box = new CheckBox { Content = part.Name, IsChecked = true, Margin = new Thickness(0, 2, 10, 2) };
+            string id = part.Id;
+            box.Click += (_, _) => _session.SetPartVisible(id, box.IsChecked == true);
+            PartVisibilityPanel.Children.Add(box);
+        }
         Canvas.DragCompleted += (_, _) => Autosave();
         Canvas.FitError += (_, message) =>
         {
