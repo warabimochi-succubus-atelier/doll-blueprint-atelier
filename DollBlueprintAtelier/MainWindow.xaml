@@ -51,6 +51,11 @@
                 <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
                            Text="基準線・関節・輪郭を初期値に戻します（元に戻すで取り消せます）。" />
 
+                <TextBlock Style="{StaticResource SectionTitle}" Text="表示するパーツ" />
+                <WrapPanel x:Name="PartVisibilityPanel" />
+                <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
+                           Text="側面図では腕が胴体に重なるので、編集しないパーツを隠すと点が選びやすくなります（印刷には影響しません）。" />
+
                 <TextBlock Style="{StaticResource SectionTitle}" Text="選択中" />
                 <TextBlock x:Name="SelectionTitle" TextWrapping="Wrap" />
                 <StackPanel x:Name="SelectionFields" Margin="0,4,0,0" />
@@ -74,6 +79,9 @@
                     <ComboBox x:Name="PartBox" Grid.Column="1" Margin="0,2">
                         <ComboBoxItem Content="胸" Tag="chest" />
                         <ComboBoxItem Content="腰" Tag="pelvis" />
+                        <ComboBoxItem Content="上腕" Tag="upperarm" />
+                        <ComboBoxItem Content="前腕" Tag="forearm" />
+                        <ComboBoxItem Content="手" Tag="hand" />
                         <ComboBoxItem Content="太もも" Tag="thigh" IsSelected="True" />
                         <ComboBoxItem Content="すね" Tag="shin" />
                         <ComboBoxItem Content="足" Tag="foot" />
@@ -97,7 +105,7 @@
                     <Button Content="SVG を出力…" Click="ExportSvg_Click" />
                 </WrapPanel>
                 <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
-                           Text="選んだパーツの型紙（正面・側面）と断面ゲージ（足以外）を出力します。PDF は Acrobat Reader などで開き、「実際のサイズ」で印刷し、10 cm スケールを定規で確認してください。" />
+                           Text="選んだパーツの型紙（正面・側面）と断面ゲージ（手・足以外）を出力します。PDF は Acrobat Reader などで開き、「実際のサイズ」で印刷し、10 cm スケールを定規で確認してください。" />
 
                 <TextBlock Style="{StaticResource SectionTitle}" Text="表示と操作" />
                 <WrapPanel>

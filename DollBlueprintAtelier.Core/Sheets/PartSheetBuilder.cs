@@ -42,6 +42,7 @@ public static class PartSheetBuilder
         DrawView(items, bp, part, ViewKind.Front, MapFront);
         DrawView(items, bp, part, ViewKind.Side, MapSide);
         if (part == PartCatalog.Foot) DrawSoleView(items, bp, sideShift);
+        if (part == PartCatalog.Hand) DrawPalmView(items, bp, sideShift + sideBox.Right);
 
         // Section heights (gauge positions)
         foreach (var s in bp.Sections.Where(s => s.Part == part.Id))
@@ -77,6 +78,8 @@ public static class PartSheetBuilder
         notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
         if (part == PartCatalog.Foot)
             notes.Add("足裏の形（側面図の下）は、長さを側面図、幅を正面図の一番広いところに合わせています。");
+        if (part == PartCatalog.Hand)
+            notes.Add("手のひらの形（側面図の右）は、長さを手首〜指先、幅を側面図の手の一番広いところに合わせています。");
 
         return new SheetSpec
         {
@@ -193,6 +196,34 @@ public static class PartSheetBuilder
         items.Add(new TextItem(Map(new Vec2(f.ToeZ + 2, f.OuterWidth)) + new Vec2(0, 1), "外側", 2.4, TextAnchor.Start, gray));
         items.Add(new TextItem(Map(new Vec2(f.HeelZ, f.OuterWidth)) + new Vec2(0, 5),
             $"長さ {F(f.Length)} mm（側面図）× 幅 {F(f.OuterWidth + f.InnerWidth)} mm（正面図）", 2.2, TextAnchor.Start, Rgb.Gray(80)));
+    }
+
+    /// <summary>Gap between the side view and the palm shape on the sheet, mm.</summary>
+    public const double PalmViewGapMm = 16;
+
+    /// <summary>
+    /// The palm shape (SPEC 6.3, D11) right of the side view, wrist and fingertips at the same heights, thumb side to
+    /// the right. A cut line: cut it from card and hold it against the clay palm.
+    /// </summary>
+    private static void DrawPalmView(List<DrawItem> items, Blueprint bp, double sideRight)
+    {
+        if (HandGeometry.Frame(bp) is not { } f || bp.Palm.IsEmpty) return;
+        double centerX = sideRight + PalmViewGapMm + f.BackWidth;
+        Vec2 Map(Vec2 q) => new(centerX + q.X, -q.Y);
+
+        var link = new StrokeStyle(0.15, Rgb.Gray(150), new[] { 0.8, 1.2 });
+        foreach (double y in new[] { f.WristY, f.TipY })
+            items.Add(new PathItem(PathData.Line(sideRight + 1, -y, centerX - f.BackWidth - 1, -y), link));
+
+        var curve = HandGeometry.OutlineCurve(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
+        items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), StrokeStyle.Cut));
+        items.Add(new PathItem(PathData.Line(Map(new Vec2(0, f.WristY + OverrunMm)), Map(new Vec2(0, f.TipY - OverrunMm))), StrokeStyle.CenterLine));
+
+        var gray = Rgb.Gray(70);
+        items.Add(new TextItem(Map(new Vec2(0, f.WristY + OverrunMm + 2)), "手のひら", 3.0, TextAnchor.Middle, Bold: true));
+        items.Add(new TextItem(Map(new Vec2(f.FrontWidth + 1.5, (f.WristY + f.TipY) / 2)), "親指側", 2.4, TextAnchor.Start, gray));
+        items.Add(new TextItem(Map(new Vec2(-f.BackWidth, f.TipY - OverrunMm - 4)),
+            $"長さ {F(f.Length)} mm × 幅 {F(f.FrontWidth + f.BackWidth)} mm（側面図の手）", 2.2, TextAnchor.Start, Rgb.Gray(80)));
     }
 
     /// <summary>A point on the middle half of a sampled contour whose height is farthest from <paramref name="avoidYs"/>.</summary>

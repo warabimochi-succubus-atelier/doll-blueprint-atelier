@@ -29,7 +29,7 @@ public sealed class EditorSession
     public EditorSession(Blueprint blueprint)
     {
         Blueprint = blueprint;
-        Scene = EditorScene.Build(blueprint);
+        Scene = EditorScene.Build(blueprint, _hiddenParts);
     }
 
     public Blueprint Blueprint { get; private set; }
@@ -48,8 +48,10 @@ public sealed class EditorSession
         double bestD = toleranceMm;
         foreach (var h in Scene.Handles)
         {
-            // A reference line can be grabbed anywhere along it, but anything else nearby wins
-            double d = h.Kind == HandleKind.Landmark && world.X >= h.Position.X
+            // A reference line can be grabbed anywhere along it (from its handle inward), but anything else nearby wins
+            bool alongLine = h.Kind == HandleKind.Landmark &&
+                (Names.IsArmOnly(h.Landmark) ? world.X <= h.Position.X : world.X >= h.Position.X);
+            double d = alongLine
                 ? Math.Abs(h.Position.Y - world.Y) * 1.6
                 : Vec2.Distance(h.Position, world);
             // Control points win over joints and lines when close together
@@ -152,6 +154,14 @@ public sealed class EditorSession
                 p.Lift = Math.Max(0, y - bp.Y(LandmarkId.Sole));
                 break;
             }
+            case HandleKind.PalmOutline when HandGeometry.Frame(bp) is { } hf && !double.IsNaN(Scene.PalmCenterX):
+            {
+                var frac = HandGeometry.OutlineFraction(hf, new Vec2(world.X - Scene.PalmCenterX, -world.Y));
+                var p = bp.Palm.Outline[h.Index];
+                p.U = frac.U;
+                p.S = frac.S;
+                break;
+            }
             case HandleKind.SoleOutline when FootGeometry.Frame(bp) is { } f && !double.IsNaN(Scene.SoleCenterY):
             {
                 var frac = FootGeometry.OutlineFraction(f, new Vec2(world.X - Scene.SideShift, world.Y - Scene.SoleCenterY));
@@ -172,11 +182,15 @@ public sealed class EditorSession
     public void SetLandmark(LandmarkId id, double y)
     {
         if (id == LandmarkId.Sole) return;
-        var order = Names.LandmarksTopDown;
-        int i = order.ToList().IndexOf(id);
-        double max = i > 0 ? Blueprint.Y(order[i - 1]) - MinGapMm : BlueprintGenerator.MaxTotalHeight;
-        double min = Blueprint.Y(order[i + 1]) + MinGapMm;
-        y = Math.Clamp(y, min, max);
+        // Kept between its neighbors in every chain it belongs to (the shoulder is in the body's and the arm's)
+        double max = BlueprintGenerator.MaxTotalHeight, min = MinGapMm;
+        foreach (var chain in Names.ChainsOf(id))
+        {
+            int i = chain.ToList().IndexOf(id);
+            if (i > 0 && Blueprint.Landmarks.ContainsKey(chain[i - 1])) max = Math.Min(max, Blueprint.Y(chain[i - 1]) - MinGapMm);
+            if (i < chain.Count - 1 && Blueprint.Landmarks.ContainsKey(chain[i + 1])) min = Math.Max(min, Blueprint.Y(chain[i + 1]) + MinGapMm);
+        }
+        y = Math.Clamp(y, min, Math.Max(min, max));
         Blueprint.Landmarks[id] = y;
         if (id == LandmarkId.Crown) Blueprint.Params.TotalHeight = y;
         IsDirty = true;
@@ -232,6 +246,15 @@ public sealed class EditorSession
                     Value("足裏の線からの持ち上がり", "mm", () => p.Lift, v => p.Lift = Math.Max(0, v)),
                 };
             }
+            case HandleKind.PalmOutline:
+            {
+                var p = bp.Palm.Outline[h.Index];
+                return new[]
+                {
+                    Value("長さ方向の位置（手首 0〜指先 100）", "%", () => p.U * 100, v => p.U = Math.Clamp(v / 100, 0, 1)),
+                    Value("幅の割合（親指側＋・小指側−、側面図の一番広いところが 100）", "%", () => p.S * 100, v => p.S = Math.Clamp(v / 100, -1, 1)),
+                };
+            }
             case HandleKind.SoleOutline:
             {
                 var p = bp.FootSole.Outline[h.Index];
@@ -258,6 +281,7 @@ public sealed class EditorSession
             HandleKind.Section => $"断面{Blueprint.Sections[h.Index].Label} の高さ",
             HandleKind.SoleProfile => $"足裏の線（側面） {h.Index + 1} 番目",
             HandleKind.SoleOutline => $"足裏の形 {h.Index + 1} 番目（長さは側面図、幅は正面図に合わせて伸び縮み）",
+            HandleKind.PalmOutline => $"手のひらの形 {h.Index + 1} 番目（長さは手首〜指先、幅は側面図の手に合わせて伸び縮み）",
             _ => "",
         };
     }
@@ -484,7 +508,20 @@ public sealed class EditorSession
         }
     }
 
-    public void Rebuild() => Scene = EditorScene.Build(Blueprint);
+    public void Rebuild() => Scene = EditorScene.Build(Blueprint, _hiddenParts);
+
+    private readonly HashSet<string> _hiddenParts = new();
+
+    /// <summary>Parts hidden in the editor (display only: not saved, not affecting printing).</summary>
+    public IReadOnlySet<string> HiddenParts => _hiddenParts;
+
+    public void SetPartVisible(string partId, bool visible)
+    {
+        if (visible) _hiddenParts.Remove(partId); else _hiddenParts.Add(partId);
+        Rebuild();
+        if (Selected is not null) Selected = FindSame(Selected);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Notify listeners after a change made directly to <see cref="Blueprint"/> (e.g. print settings).</summary>
     public void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
