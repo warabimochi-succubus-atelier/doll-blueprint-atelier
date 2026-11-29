@@ -45,6 +45,7 @@ public static class ProportionTable
         [JointId.Hip] = new(LandmarkId.Hip, 0, 0.065, 0.045, 0, true),
         [JointId.Knee] = new(LandmarkId.Knee, 0, 0.048, 0.032, 0.005, true),
         [JointId.Ankle] = new(LandmarkId.Ankle, 0, 0.030, 0.028, 0, true),
+        [JointId.Waist] = new(LandmarkId.Waist, 0, 0.060, 0, 0, false),
     };
 
     /// <summary>One control point row: t from the part's bottom line, then distances from the axis.</summary>
@@ -57,6 +58,29 @@ public static class ProportionTable
     /// </summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<ContourRow>> Contours = new Dictionary<string, IReadOnlyList<ContourRow>>
     {
+        // Chest: waist (t = 0) to neck joint (t = 1). Symmetric: the front value is the half width from the body's
+        // center line (no inner contour). Bust around t = 0.55, shoulders around t = 0.87, then in to the neck.
+        ["chest"] = new ContourRow[]
+        {
+            new(0.00, 0.064, 0, 0.045, 0.040),
+            new(0.30, 0.070, 0, 0.050, 0.042),
+            new(0.55, 0.078, 0, 0.064, 0.050),
+            new(0.75, 0.083, 0, 0.058, 0.055),
+            new(0.87, 0.080, 0, 0.042, 0.048),
+            new(0.95, 0.040, 0, 0.028, 0.034),
+            new(1.00, 0.020, 0, 0.020, 0.020),
+        },
+        // Hips: crotch (t = 0) to waist (t = 1). The leg openings run from the crotch up to the hip joints; the
+        // buttocks are deepest at the back around t = 0.3.
+        ["pelvis"] = new ContourRow[]
+        {
+            new(0.00, 0.012, 0, 0.020, 0.034),
+            new(0.15, 0.050, 0, 0.038, 0.066),
+            new(0.32, 0.082, 0, 0.046, 0.076),
+            new(0.55, 0.084, 0, 0.050, 0.070),
+            new(0.80, 0.073, 0, 0.048, 0.055),
+            new(1.00, 0.064, 0, 0.045, 0.040),
+        },
         // Thigh: knee (t = 0) to hip joint (t = 1)
         ["thigh"] = new ContourRow[]
         {
@@ -124,6 +148,8 @@ public static class ProportionTable
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<(string Label, double T)>> Sections =
         new Dictionary<string, IReadOnlyList<(string Label, double T)>>
         {
+            ["chest"] = new[] { ("G", 0.75), ("H", 0.55), ("I", 0.30) },
+            ["pelvis"] = new[] { ("J", 0.80), ("K", 0.55), ("L", 0.32) },
             ["thigh"] = new[] { ("A", 0.75), ("B", 0.50), ("C", 0.25) },
             ["shin"] = new[] { ("D", 0.70), ("E", 0.45), ("F", 0.20) },
             // The foot has no gauges (SPEC 11.1 D8)

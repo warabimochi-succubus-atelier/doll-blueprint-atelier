@@ -72,6 +72,8 @@
                     </Grid.RowDefinitions>
                     <TextBlock Text="パーツ" VerticalAlignment="Center" />
                     <ComboBox x:Name="PartBox" Grid.Column="1" Margin="0,2">
+                        <ComboBoxItem Content="胸" Tag="chest" />
+                        <ComboBoxItem Content="腰" Tag="pelvis" />
                         <ComboBoxItem Content="太もも" Tag="thigh" IsSelected="True" />
                         <ComboBoxItem Content="すね" Tag="shin" />
                         <ComboBoxItem Content="足" Tag="foot" />
@@ -95,7 +97,7 @@
                     <Button Content="SVG を出力…" Click="ExportSvg_Click" />
                 </WrapPanel>
                 <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
-                           Text="選んだパーツの型紙（正面・側面）と断面ゲージ（太もも・すね）を出力します。PDF は Acrobat Reader などで開き、「実際のサイズ」で印刷し、10 cm スケールを定規で確認してください。" />
+                           Text="選んだパーツの型紙（正面・側面）と断面ゲージ（足以外）を出力します。PDF は Acrobat Reader などで開き、「実際のサイズ」で印刷し、10 cm スケールを定規で確認してください。" />
 
                 <TextBlock Style="{StaticResource SectionTitle}" Text="表示と操作" />
                 <WrapPanel>
@@ -105,8 +107,9 @@
                 </WrapPanel>
                 <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,4,0,0">
                     左ドラッグ：点・基準線・関節を動かす<LineBreak />
+                    2 本指スワイプ／ホイール：表示を移動<LineBreak />
+                    ピンチ／Ctrl＋ホイール：拡大・縮小<LineBreak />
                     右（中）ドラッグ：表示を移動<LineBreak />
-                    ホイール：拡大・縮小<LineBreak />
                     青い丸：輪郭の制御点　四角：関節の中心<LineBreak />
                     小さい丸：関節の直径　緑の四角：断面の高さ<LineBreak />
                     Ctrl+Z / Ctrl+Y：元に戻す / やり直し
