@@ -70,7 +70,8 @@ public static class PartSheetBuilder
         var notes = new List<string>();
         if (part.Paired)
             notes.Add("左右共通：左側（人形の左）を出力しています。反対側は型紙を裏返して使ってください。");
-        notes.Add("太い実線が切り取り線、一点鎖線が中心線（関節の中心を結ぶ軸）、灰色の円が関節球（直径つき）。上下の端は関節の中心で切っています。");
+        string axis = part.BottomJoint is null ? "関節の中心を通る鉛直線" : "関節の中心を結ぶ軸";
+        notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
 
         return new SheetSpec
         {
@@ -88,7 +89,7 @@ public static class PartSheetBuilder
         if (!bp.Contours.TryGetValue(posId, out var pos) || !bp.Contours.TryGetValue(negId, out var neg)) return;
 
         // Joint circles (behind the outline) with their diameter
-        foreach (var jid in new[] { part.BottomJoint, part.TopJoint })
+        foreach (var jid in part.Joints)
         {
             var j = bp.Joints[jid];
             var c = map(BlueprintGeometry.JointCenter(bp, jid, view));
@@ -104,19 +105,24 @@ public static class PartSheetBuilder
         var outline = new PathData().AppendBeziers(posCurve, continueFigure: false).AppendBeziers(negCurve, continueFigure: true).Close();
         items.Add(new PathItem(outline, StrokeStyle.Cut));
 
-        // Axis center line through the joint centers, a little past both ends
-        var a = map(BlueprintGeometry.JointCenter(bp, part.BottomJoint, view));
-        var b2 = map(BlueprintGeometry.JointCenter(bp, part.TopJoint, view));
+        // Axis center line through the joint centers, a little past both ends. A part ending at the sole (the foot)
+        // has one joint: its axis is the plumb line from the joint center down to the sole.
+        var topCenter = BlueprintGeometry.JointCenter(bp, part.TopJoint, view);
+        var b2 = map(topCenter);
+        var a = part.BottomJoint is { } bj
+            ? map(BlueprintGeometry.JointCenter(bp, bj, view))
+            : map(new Vec2(topCenter.X, bp.Y(part.Bottom)));
         var dir = (b2 - a) / Math.Max(Vec2.Distance(a, b2), 1e-6);
-        double runBottom = bp.Joints[part.BottomJoint].Diameter / 2 + OverrunMm;
+        double runBottom = (part.BottomJoint is { } bj2 ? bp.Joints[bj2].Diameter / 2 : 0) + OverrunMm;
         double runTop = bp.Joints[part.TopJoint].Diameter / 2 + OverrunMm;
         items.Add(new PathItem(PathData.Line(a - dir * runBottom, b2 + dir * runTop), StrokeStyle.CenterLine));
 
-        // Joint diameters next to the circles
-        foreach (var (jid, c) in new[] { (part.BottomJoint, a), (part.TopJoint, b2) })
+        // Joint diameters next to the circles (below the bottom one, above the top one)
+        foreach (var jid in part.Joints)
         {
             var j = bp.Joints[jid];
-            double below = jid == part.BottomJoint ? 1 : -1;
+            var c = jid == part.TopJoint ? b2 : a;
+            double below = jid == part.TopJoint ? -1 : 1;
             items.Add(new TextItem(c + new Vec2(j.Diameter / 2 + 1.5, below * (j.Diameter / 2) + (below > 0 ? 2.5 : -1)),
                 $"{Names.Japanese(jid)} φ{F(j.Diameter)}", 2.1, TextAnchor.Start, Rgb.Gray(90)));
         }
@@ -126,14 +132,30 @@ public static class PartSheetBuilder
         var midNeg = BlueprintGeometry.Sampled(bp, neg);
         if (mid.Count > 0 && midNeg.Count > 0)
         {
-            // Between the section lines (which sit at 25 / 50 / 75 %), so the labels do not collide
-            var p = map(mid[mid.Count * 3 / 8]);
-            var n = map(midNeg[midNeg.Count * 3 / 8]);
+            // At the height farthest from every section line, so the labels do not run into "断面…"
+            var sectionYs = bp.Sections.Where(s => s.Part == part.Id).Select(s => BlueprintGeometry.SectionY(bp, s)).ToList();
+            var p = map(LabelPoint(mid, sectionYs));
+            var n = map(LabelPoint(midNeg, sectionYs));
             string posLabel = view == ViewKind.Front ? "外側" : "前";
             string negLabel = view == ViewKind.Front ? "内側" : "後";
             items.Add(new TextItem(p + new Vec2(2, 1), posLabel, 2.6, TextAnchor.Start, Rgb.Gray(70)));
             items.Add(new TextItem(n + new Vec2(-2, 1), negLabel, 2.6, TextAnchor.End, Rgb.Gray(70)));
         }
+    }
+
+    /// <summary>A point on the middle half of a sampled contour whose height is farthest from <paramref name="avoidYs"/>.</summary>
+    private static Vec2 LabelPoint(IReadOnlyList<Vec2> samples, IReadOnlyList<double> avoidYs)
+    {
+        int from = samples.Count / 4, to = Math.Max(from + 1, samples.Count * 3 / 4);
+        var best = samples[(from + to) / 2];
+        if (avoidYs.Count == 0) return best;
+        double bestD = -1;
+        for (int i = from; i < to; i++)
+        {
+            double d = avoidYs.Min(y => Math.Abs(samples[i].Y - y));
+            if (d > bestD) { bestD = d; best = samples[i]; }
+        }
+        return best;
     }
 
     /// <summary>Bounds of a view (outline and joint circles) in view space with y up.</summary>
@@ -143,7 +165,7 @@ public static class PartSheetBuilder
         foreach (var id in part.ContourIds)
             if (bp.Contours.TryGetValue(id, out var c) && c.View == view)
                 pts.AddRange(BlueprintGeometry.Sampled(bp, c));
-        foreach (var jid in new[] { part.BottomJoint, part.TopJoint })
+        foreach (var jid in part.Joints)
         {
             var c = BlueprintGeometry.JointCenter(bp, jid, view);
             double r = bp.Joints[jid].Diameter / 2;

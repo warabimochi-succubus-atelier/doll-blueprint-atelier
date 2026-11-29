@@ -55,35 +55,61 @@ public static class BlueprintGenerator
             };
         }
 
-        var thigh = PartCatalog.Thigh;
-        bp.Contours = new Dictionary<string, Contour>
-        {
-            [thigh.FrontOuter] = NewContour(ViewKind.Front, ContourSide.Positive, thigh),
-            [thigh.FrontInner] = NewContour(ViewKind.Front, ContourSide.Negative, thigh),
-            [thigh.SideFront] = NewContour(ViewKind.Side, ContourSide.Positive, thigh),
-            [thigh.SideBack] = NewContour(ViewKind.Side, ContourSide.Negative, thigh),
-        };
-        foreach (var row in ProportionTable.Thigh)
-        {
-            Add(thigh.FrontOuter, row.T, row.FrontOuter);
-            Add(thigh.FrontInner, row.T, row.FrontInner);
-            Add(thigh.SideFront, row.T, row.SideFront);
-            Add(thigh.SideBack, row.T, row.SideBack);
-        }
+        bp.Contours = new Dictionary<string, Contour>();
+        bp.Sections = new List<Section>();
+        foreach (var part in PartCatalog.All) AddPartDefaults(bp, part);
+    }
 
-        bp.Sections = ProportionTable.ThighSections
-            .Select(s => new Section { Part = thigh.Id, Label = s.Label, From = thigh.Bottom, To = thigh.Top, T = s.T })
-            .ToList();
+    /// <summary>
+    /// Adds default contours and sections for parts the design does not have yet, e.g. a file saved before the shin
+    /// and foot existed (SPEC 11.1 D8). Parts already in the design are left as they are. Returns true when it added any.
+    /// </summary>
+    public static bool EnsureParts(Blueprint bp)
+    {
+        bool added = false;
+        foreach (var part in PartCatalog.All)
+        {
+            if (part.ContourIds.All(bp.Contours.ContainsKey)) continue;
+            foreach (var id in part.ContourIds) bp.Contours.Remove(id);
+            bp.Sections.RemoveAll(s => s.Part == part.Id);
+            AddPartDefaults(bp, part);
+            added = true;
+        }
+        return added;
+    }
+
+    private static void AddPartDefaults(Blueprint bp, PartDefinition part)
+    {
+        if (!ProportionTable.Contours.TryGetValue(part.Id, out var rows)) return;
+        double total = bp.Params.TotalHeight;
+        var c = new Dictionary<string, Contour>
+        {
+            [part.FrontOuter] = NewContour(ViewKind.Front, ContourSide.Positive, part),
+            [part.FrontInner] = NewContour(ViewKind.Front, ContourSide.Negative, part),
+            [part.SideFront] = NewContour(ViewKind.Side, ContourSide.Positive, part),
+            [part.SideBack] = NewContour(ViewKind.Side, ContourSide.Negative, part),
+        };
+        foreach (var row in rows)
+        {
+            Add(part.FrontOuter, row.T, row.FrontOuter);
+            Add(part.FrontInner, row.T, row.FrontInner);
+            Add(part.SideFront, row.T, row.SideFront);
+            Add(part.SideBack, row.T, row.SideBack);
+        }
+        foreach (var (id, contour) in c) bp.Contours[id] = contour;
+
+        if (ProportionTable.Sections.TryGetValue(part.Id, out var sections))
+            bp.Sections.AddRange(sections.Select(s => new Section { Part = part.Id, Label = s.Label, From = part.Bottom, To = part.Top, T = s.T }));
 
         void Add(string contourId, double t, double ratio) =>
-            bp.Contours[contourId].Points.Add(new ControlPoint(thigh.Bottom, thigh.Top, t, Round(ratio * total)));
+            c[contourId].Points.Add(new ControlPoint(part.Bottom, part.Top, t, Round(ratio * total)));
     }
 
     private static Contour NewContour(ViewKind view, ContourSide side, PartDefinition part) => new()
     {
         View = view,
         Side = side,
-        AxisFrom = part.BottomJoint,
+        AxisFrom = part.AxisFrom,
         AxisTo = part.TopJoint,
     };
 

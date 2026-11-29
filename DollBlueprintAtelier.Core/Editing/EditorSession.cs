@@ -1,5 +1,6 @@
 using DollBlueprintAtelier.Geometry;
 using DollBlueprintAtelier.Models;
+using DollBlueprintAtelier.Parts;
 using DollBlueprintAtelier.Proportions;
 using DollBlueprintAtelier.Services;
 using DollBlueprintAtelier.Underlays;
@@ -218,14 +219,7 @@ public sealed class EditorSession
         };
     }
 
-    private static string ContourName(string id) => id switch
-    {
-        "thigh.front.outer" => "太もも 正面・外側",
-        "thigh.front.inner" => "太もも 正面・内側",
-        "thigh.side.front" => "太もも 側面・前",
-        "thigh.side.back" => "太もも 側面・後",
-        _ => id,
-    };
+    private static string ContourName(string id) => PartCatalog.OfContour(id)?.ContourLabel(id) ?? id;
 
     private EditableValue Value(string label, string unit, Func<double> get, Action<double> set) =>
         new(label, unit, get, v =>

@@ -64,6 +64,8 @@ public static class BlueprintJson
         {
             var bp = obj.Deserialize<Blueprint>(Options) ?? throw new BlueprintFormatException("設計データが空です。");
             bp.SchemaVersion = Blueprint.CurrentSchemaVersion;
+            // A file from an earlier version may lack parts added since (e.g. shin and foot): give them defaults
+            Proportions.BlueprintGenerator.EnsureParts(bp);
             return bp;
         }
         catch (JsonException ex)
