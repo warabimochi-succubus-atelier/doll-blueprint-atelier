@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using DollBlueprintAtelier.Editing;
+using DollBlueprintAtelier.Models;
+using DollBlueprintAtelier.Underlays;
 using Core = DollBlueprintAtelier.Drawing;
 using Vec2 = DollBlueprintAtelier.Geometry.Vec2;
 
@@ -74,6 +76,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         var scene = _session.Scene;
 
         DrawMmGrid(dc);
+        foreach (var u in scene.Underlays) DrawUnderlay(dc, u);
         foreach (var item in scene.Items) DrawItem(dc, item);
 
         foreach (var h in scene.Handles)
@@ -114,6 +117,8 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
 
+        DrawFitPrompt(dc);
+
         // Scale bar so the zoom level is readable
         double barMm = _scale > 4 ? 10 : _scale > 1.2 ? 50 : 100;
         var bar0 = new Point(16, ActualHeight - 16);
@@ -122,6 +127,60 @@ public sealed class BlueprintCanvas : FrameworkElement
         dc.DrawLine(pen, bar0, bar0 + new Vector(0, -5));
         dc.DrawLine(pen, bar0 + new Vector(barMm * _scale, 0), bar0 + new Vector(barMm * _scale, -5));
         DrawText(dc, $"{barMm:0} mm（画面上の目安）", bar0 + new Vector(barMm * _scale + 6, 4), 11, Brushes.Black, TextAlignment.Left);
+    }
+
+    /// <summary>A draft behind a view (SPEC 5.1), clipped to that view's half of the canvas.</summary>
+    private void DrawUnderlay(DrawingContext dc, UnderlayView v)
+    {
+        if (_session is null || !_session.Blueprint.Images.TryGetValue(v.ImageId, out var image)) return;
+        System.Windows.Media.Imaging.BitmapSource bmp;
+        try
+        {
+            bmp = UnderlayImages.CachedPlane(image, v.Underlay);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or ArgumentException or FormatException or InvalidOperationException)
+        {
+            return; // a broken image must not stop the editor from drawing
+        }
+        var tl = ToScreen(new Vec2(v.WorldRect.X, v.WorldRect.Y));
+        var br = ToScreen(new Vec2(v.WorldRect.Right, v.WorldRect.Bottom));
+        var rect = new Rect(tl, br);
+        var c1 = ToScreen(new Vec2(v.Clip.X, v.Clip.Y));
+        var c2 = ToScreen(new Vec2(v.Clip.Right, v.Clip.Bottom));
+        dc.PushClip(new RectangleGeometry(Rect.Intersect(new Rect(c1, c2), new Rect(0, 0, ActualWidth, ActualHeight)) is { IsEmpty: false } clip ? clip : new Rect()));
+        dc.PushOpacity(v.Opacity);
+        if (v.FlipX) dc.PushTransform(new ScaleTransform(-1, 1, rect.X + rect.Width / 2, 0));
+        dc.DrawImage(bmp, rect);
+        if (v.FlipX) dc.Pop();
+        dc.Pop();
+        dc.Pop();
+    }
+
+    /// <summary>Markers for the points clicked so far and what to click next, while a draft is being fitted.</summary>
+    private void DrawFitPrompt(DrawingContext dc)
+    {
+        if (_session?.Fitting is not { } f) return;
+        var pen = new Pen(Brushes.Magenta, 1.5);
+        foreach (var w in _session.FitPointsWorld())
+        {
+            var p = ToScreen(w);
+            dc.DrawLine(pen, p + new Vector(-10, 0), p + new Vector(10, 0));
+            dc.DrawLine(pen, p + new Vector(0, -10), p + new Vector(0, 10));
+            dc.DrawEllipse(null, pen, p, 5, 5);
+        }
+        string view = f.View == ViewKind.Front ? "正面" : "側面";
+        string what = (f.Fit, f.ViewPoints.Count) switch
+        {
+            (UnderlayFit.Sole, _) => "足裏（側面は足首の真下）",
+            (UnderlayFit.CrownAndSole, 0) => "頭頂",
+            (UnderlayFit.CrownAndSole, _) => "足裏（側面は足首の真下）",
+            (UnderlayFit.Distance, 0) => $"{f.DistanceMm:0.#} mm の線の一方の端",
+            _ => "もう一方の端",
+        };
+        var ft = new FormattedText($"{view}の下書き：{what}をクリック（Esc で中止）", CultureInfo.GetCultureInfo("ja-JP"),
+            FlowDirection.LeftToRight, new Typeface("Yu Gothic UI"), 15, Brushes.White, 1.0);
+        dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(210, 150, 0, 120)), null, new Rect(10, 10, ft.Width + 16, ft.Height + 8));
+        dc.DrawText(ft, new Point(18, 14));
     }
 
     /// <summary>Light 10 mm grid in world space (only when zoomed in enough to be useful).</summary>
@@ -236,6 +295,21 @@ public sealed class BlueprintCanvas : FrameworkElement
             return;
         }
         if (e.ChangedButton != MouseButton.Left || _session is null) return;
+        if (_session.Fitting is not null)
+        {
+            string? error = _session.AddFitPoint(ToWorld(pos));
+            if (error is not null) FitError?.Invoke(this, error);
+            else if (_session.Fitting is null) DragCompleted?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0 && _session.BeginUnderlayMove(ToWorld(pos)))
+        {
+            _movingUnderlayFrom = ToWorld(pos);
+            CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         var hit = _session.HitTest(ToWorld(pos), HitTolerancePx / _scale);
         if (hit is null)
         {
@@ -259,6 +333,18 @@ public sealed class BlueprintCanvas : FrameworkElement
             return;
         }
         if (_session is null) return;
+        if (_movingUnderlayFrom is { } from)
+        {
+            var now = ToWorld(pos);
+            _session.MoveUnderlayBy(now - from);
+            _movingUnderlayFrom = now;
+            return;
+        }
+        if (_session.Fitting is not null)
+        {
+            Cursor = Cursors.Cross;
+            return;
+        }
         if (_dragging)
         {
             _session.DragTo(ToWorld(pos));
@@ -281,6 +367,14 @@ public sealed class BlueprintCanvas : FrameworkElement
             ReleaseMouseCapture();
             return;
         }
+        if (_movingUnderlayFrom is not null && e.ChangedButton == MouseButton.Left)
+        {
+            _movingUnderlayFrom = null;
+            _session?.EndUnderlayMove();
+            ReleaseMouseCapture();
+            DragCompleted?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         if (_dragging && e.ChangedButton == MouseButton.Left)
         {
             _dragging = false;
@@ -290,8 +384,22 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
-    /// <summary>Raised when a drag ends (used for autosave).</summary>
+    /// <summary>Raised when a drag or a draft fit ends (used for autosave).</summary>
     public event EventHandler? DragCompleted;
+
+    /// <summary>Raised with a message when clicked points cannot fit a draft.</summary>
+    public event EventHandler<string>? FitError;
+
+    private Vec2? _movingUnderlayFrom;
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _session?.Fitting is not null)
+        {
+            _session.CancelFit();
+            e.Handled = true;
+        }
+    }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {

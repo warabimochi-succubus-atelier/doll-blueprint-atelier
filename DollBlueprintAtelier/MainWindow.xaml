@@ -55,6 +55,12 @@
                 <TextBlock x:Name="SelectionTitle" TextWrapping="Wrap" />
                 <StackPanel x:Name="SelectionFields" Margin="0,4,0,0" />
 
+                <TextBlock Style="{StaticResource SectionTitle}" Text="下書き（清書用の背景）" />
+                <Button Content="下書きを読み込む…" Click="ImportUnderlay_Click" HorizontalAlignment="Left" />
+                <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
+                           Text="紙の下書きの写真を背景に敷き、その上で制御点を合わせて清書します。Shift＋ドラッグで下書きを動かせます。下書きは印刷されません。" />
+                <StackPanel x:Name="UnderlayPanel" />
+
                 <TextBlock Style="{StaticResource SectionTitle}" Text="印刷（太もも）" />
                 <Grid>
                     <Grid.ColumnDefinitions>

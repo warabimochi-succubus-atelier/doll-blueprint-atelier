@@ -32,6 +32,12 @@ public sealed class Blueprint
 
     public PrintSettings Print { get; set; } = new();
 
+    /// <summary>Paper drafts behind the views (SPEC 5.1), at most one per view.</summary>
+    public Dictionary<ViewKind, Underlay> Underlays { get; set; } = new();
+
+    /// <summary>Images embedded in the file, by id. Kept last so the readable part of the JSON comes first.</summary>
+    public Dictionary<string, EmbeddedImage> Images { get; set; } = new();
+
     /// <summary>Keys this version does not know; kept so a newer file is not damaged by saving it here.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }
