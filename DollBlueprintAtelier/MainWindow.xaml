@@ -61,23 +61,30 @@
                            Text="紙の下書きの写真を背景に敷き、その上で制御点を合わせて清書します。Shift＋ドラッグで下書きを動かせます。下書きは印刷されません。" />
                 <StackPanel x:Name="UnderlayPanel" />
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="印刷（太もも）" />
+                <TextBlock Style="{StaticResource SectionTitle}" Text="印刷" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="80" />
                         <ColumnDefinition />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition /><RowDefinition />
+                        <RowDefinition /><RowDefinition /><RowDefinition />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="用紙" VerticalAlignment="Center" />
-                    <ComboBox x:Name="PaperBox" Grid.Column="1" Margin="0,2" SelectionChanged="PrintSettings_Changed">
+                    <TextBlock Text="パーツ" VerticalAlignment="Center" />
+                    <ComboBox x:Name="PartBox" Grid.Column="1" Margin="0,2">
+                        <ComboBoxItem Content="太もも" Tag="thigh" IsSelected="True" />
+                        <ComboBoxItem Content="すね" Tag="shin" />
+                        <ComboBoxItem Content="足" Tag="foot" />
+                        <ComboBoxItem Content="すべて（1 つのファイルに）" Tag="all" />
+                    </ComboBox>
+                    <TextBlock Grid.Row="1" Text="用紙" VerticalAlignment="Center" />
+                    <ComboBox x:Name="PaperBox" Grid.Row="1" Grid.Column="1" Margin="0,2" SelectionChanged="PrintSettings_Changed">
                         <ComboBoxItem Content="A4" Tag="A4" />
                         <ComboBoxItem Content="A3" Tag="A3" />
                         <ComboBoxItem Content="Letter" Tag="Letter" />
                     </ComboBox>
-                    <TextBlock Grid.Row="1" Text="向き" VerticalAlignment="Center" />
-                    <ComboBox x:Name="OrientationBox" Grid.Row="1" Grid.Column="1" Margin="0,2" SelectionChanged="PrintSettings_Changed">
+                    <TextBlock Grid.Row="2" Text="向き" VerticalAlignment="Center" />
+                    <ComboBox x:Name="OrientationBox" Grid.Row="2" Grid.Column="1" Margin="0,2" SelectionChanged="PrintSettings_Changed">
                         <ComboBoxItem Content="自動（枚数が少ない方）" Tag="Auto" />
                         <ComboBoxItem Content="縦" Tag="Portrait" />
                         <ComboBoxItem Content="横" Tag="Landscape" />
@@ -88,7 +95,7 @@
                     <Button Content="SVG を出力…" Click="ExportSvg_Click" />
                 </WrapPanel>
                 <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
-                           Text="型紙（正面・側面）と断面ゲージを出力します。PDF は Acrobat Reader などで開き、「実際のサイズ」で印刷し、10 cm スケールを定規で確認してください。" />
+                           Text="選んだパーツの型紙（正面・側面）と断面ゲージ（太もも・すね）を出力します。PDF は Acrobat Reader などで開き、「実際のサイズ」で印刷し、10 cm スケールを定規で確認してください。" />
 
                 <TextBlock Style="{StaticResource SectionTitle}" Text="表示と操作" />
                 <WrapPanel>

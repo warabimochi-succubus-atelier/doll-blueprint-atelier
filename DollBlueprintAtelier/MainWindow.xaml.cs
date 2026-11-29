@@ -395,19 +395,28 @@ public partial class MainWindow : Window
         return name.Length == 0 ? "blueprint" : name;
     }
 
+    /// <summary>The parts chosen for printing and a name for the file.</summary>
+    private (IReadOnlyList<PartDefinition> Parts, string Name) SelectedParts()
+    {
+        string tag = SelectedTag(PartBox);
+        return PartCatalog.Find(tag) is { } part
+            ? (new[] { part }, part.Name)
+            : (PartCatalog.All, "全パーツ");
+    }
+
     private void ExportPdf_Click(object sender, RoutedEventArgs e)
     {
-        var part = PartCatalog.Thigh;
+        var (parts, partName) = SelectedParts();
         var dlg = new SaveFileDialog
         {
             Filter = "PDF (*.pdf)|*.pdf",
-            FileName = $"{SafeFileName(_session.Blueprint.Meta.Name)}_{part.Name}.pdf",
+            FileName = $"{SafeFileName(_session.Blueprint.Meta.Name)}_{partName}.pdf",
         };
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            var pages = OutputDocument.ForPart(_session.Blueprint, part);
-            PdfExporter.Export(dlg.FileName, pages, $"{_session.Blueprint.Meta.Name} {part.Name}");
+            var pages = OutputDocument.ForParts(_session.Blueprint, parts);
+            PdfExporter.Export(dlg.FileName, pages, $"{_session.Blueprint.Meta.Name} {partName}");
             StatusText.Text = $"PDF を出力しました（{pages.Count} ページ）: {dlg.FileName}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
@@ -418,16 +427,16 @@ public partial class MainWindow : Window
 
     private void ExportSvg_Click(object sender, RoutedEventArgs e)
     {
-        var part = PartCatalog.Thigh;
+        var (parts, partName) = SelectedParts();
         var dlg = new SaveFileDialog
         {
             Filter = "SVG (*.svg)|*.svg",
-            FileName = $"{SafeFileName(_session.Blueprint.Meta.Name)}_{part.Name}.svg",
+            FileName = $"{SafeFileName(_session.Blueprint.Meta.Name)}_{partName}.svg",
         };
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            var pages = OutputDocument.ForPart(_session.Blueprint, part);
+            var pages = OutputDocument.ForParts(_session.Blueprint, parts);
             string dir = System.IO.Path.GetDirectoryName(dlg.FileName)!;
             string stem = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName);
             // One file per page: name_p1.svg, name_p2.svg, …

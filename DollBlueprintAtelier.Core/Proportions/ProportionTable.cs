@@ -47,25 +47,53 @@ public static class ProportionTable
         [JointId.Ankle] = new(LandmarkId.Ankle, 0, 0.030, 0.028, 0, true),
     };
 
-    /// <summary>
-    /// Thigh contour points from the knee (t = 0) up to the hip joint (t = 1): distance from the leg axis as a
-    /// fraction of the total height.
-    /// </summary>
-    public static readonly IReadOnlyList<(double T, double FrontOuter, double FrontInner, double SideFront, double SideBack)> Thigh =
-        new[]
-        {
-            (0.00, 0.027, 0.024, 0.028, 0.030),
-            (0.25, 0.034, 0.029, 0.036, 0.032),
-            (0.50, 0.042, 0.036, 0.046, 0.040),
-            (0.75, 0.048, 0.040, 0.050, 0.046),
-            (1.00, 0.050, 0.040, 0.048, 0.050),
-        };
+    /// <summary>One control point row: t from the part's bottom line, then distances from the axis.</summary>
+    public readonly record struct ContourRow(double T, double FrontOuter, double FrontInner, double SideFront, double SideBack);
 
-    /// <summary>Default gauge heights on the thigh (t from the knee): lower, middle, upper.</summary>
-    public static readonly IReadOnlyList<(string Label, double T)> ThighSections = new[]
+    /// <summary>
+    /// Contour points of each part from its bottom line (t = 0) up to its top line (t = 1): distance from the part's
+    /// axis as a fraction of the total height. Neighboring parts share the same width and depth at the joint between
+    /// them, so the outlines meet.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<ContourRow>> Contours = new Dictionary<string, IReadOnlyList<ContourRow>>
     {
-        ("A", 0.75),
-        ("B", 0.50),
-        ("C", 0.25),
+        // Thigh: knee (t = 0) to hip joint (t = 1)
+        ["thigh"] = new ContourRow[]
+        {
+            new(0.00, 0.027, 0.024, 0.028, 0.030),
+            new(0.25, 0.034, 0.029, 0.036, 0.032),
+            new(0.50, 0.042, 0.036, 0.046, 0.040),
+            new(0.75, 0.048, 0.040, 0.050, 0.046),
+            new(1.00, 0.050, 0.040, 0.048, 0.050),
+        },
+        // Shin: ankle (t = 0) to knee (t = 1). The calf is widest at the back, about 70 % of the way up.
+        ["shin"] = new ContourRow[]
+        {
+            new(0.00, 0.016, 0.015, 0.017, 0.019),
+            new(0.25, 0.019, 0.017, 0.017, 0.021),
+            new(0.50, 0.024, 0.021, 0.019, 0.030),
+            new(0.70, 0.027, 0.025, 0.022, 0.035),
+            new(0.85, 0.027, 0.025, 0.024, 0.034),
+            new(1.00, 0.027, 0.024, 0.028, 0.030),
+        },
+        // Foot: sole (t = 0) to ankle (t = 1). Side front runs from the sole under the toes, around the toe tip and
+        // over the instep; side back from the sole under the heel around the heel. Measured from the ankle's plumb line.
+        ["foot"] = new ContourRow[]
+        {
+            new(0.00, 0.034, 0.024, 0.104, 0.018),
+            new(0.15, 0.036, 0.026, 0.117, 0.028),
+            new(0.40, 0.032, 0.024, 0.094, 0.027),
+            new(0.70, 0.024, 0.019, 0.050, 0.022),
+            new(1.00, 0.016, 0.015, 0.018, 0.019),
+        },
     };
+
+    /// <summary>Default gauge heights per part (t from the part's bottom line). Labels run on across parts.</summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<(string Label, double T)>> Sections =
+        new Dictionary<string, IReadOnlyList<(string Label, double T)>>
+        {
+            ["thigh"] = new[] { ("A", 0.75), ("B", 0.50), ("C", 0.25) },
+            ["shin"] = new[] { ("D", 0.70), ("E", 0.45), ("F", 0.20) },
+            // The foot has no gauges (SPEC 11.1 D8)
+        };
 }

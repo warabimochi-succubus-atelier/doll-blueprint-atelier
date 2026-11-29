@@ -8,9 +8,18 @@ namespace DollBlueprintAtelier.Sheets;
 /// <summary>Everything printed for a part: the template pages, then the gauge pages (SPEC 7.1).</summary>
 public static class OutputDocument
 {
-    public static List<Page> ForPart(Blueprint bp, PartDefinition part, DateOnly? date = null)
+    public static List<Page> ForPart(Blueprint bp, PartDefinition part, DateOnly? date = null) =>
+        ForParts(bp, new[] { part }, date);
+
+    /// <summary>For each part its template, then its gauges when it has any (the foot has none).</summary>
+    public static List<Page> ForParts(Blueprint bp, IEnumerable<PartDefinition> parts, DateOnly? date = null)
     {
-        var sheets = new[] { PartSheetBuilder.Build(bp, part), GaugeSheetBuilder.Build(bp, part) };
+        var sheets = new List<SheetSpec>();
+        foreach (var part in parts)
+        {
+            sheets.Add(PartSheetBuilder.Build(bp, part));
+            if (GaugeSheetBuilder.Gauges(bp, part).Count > 0) sheets.Add(GaugeSheetBuilder.Build(bp, part));
+        }
         return SheetComposer.Compose(sheets, bp.Print, Info(bp, date ?? DateOnly.FromDateTime(DateTime.Now)));
     }
 
