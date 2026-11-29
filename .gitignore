@@ -3,6 +3,8 @@ obj/
 .vs/
 dist/
 *.user
+# Temporary project files WPF writes during a build (left behind when a build is interrupted)
+*_wpftmp.csproj
 # Claude Code's local settings and worktrees
 .claude/
 
