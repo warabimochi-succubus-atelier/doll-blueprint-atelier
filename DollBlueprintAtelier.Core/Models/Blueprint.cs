@@ -42,6 +42,9 @@ public sealed class Blueprint
     /// <summary>Jaw line and mouth guides on the head (SPEC 6.3, D20). Null in files saved before they existed.</summary>
     public FaceGuide? Face { get; set; }
 
+    /// <summary>The ear guide (SPEC 6.3, D22). Null in files saved before it existed.</summary>
+    public EarGuide? Ear { get; set; }
+
     public PrintSettings Print { get; set; } = new();
 
     /// <summary>Paper drafts behind the views (SPEC 5.1), at most one per view.</summary>

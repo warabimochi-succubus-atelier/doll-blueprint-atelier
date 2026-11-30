@@ -7,7 +7,7 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
-public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, EyeCenter, EyeSize, JawPoint, MouthCenter, MouthSize }
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, EyeCenter, EyeSize, JawPoint, MouthCenter, MouthSize, EarCenter, EarSize }
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
@@ -156,6 +156,7 @@ public sealed class EditorScene
         foreach (var part in PartCatalog.All.Where(p => !_hidden.Contains(p.Id))) AddPart(bp, part);
         if (!_hidden.Contains(PartCatalog.Head.Id) && bp.Eye is { } eye) AddEyes(bp, eye);
         if (!_hidden.Contains(PartCatalog.Head.Id) && bp.Face is { } face) AddFace(bp, face);
+        if (!_hidden.Contains(PartCatalog.Head.Id) && bp.Ear is { } ear) AddEar(bp, ear);
         if (!_hidden.Contains(PartCatalog.Foot.Id)) AddSoleView(bp);
     }
 
@@ -195,6 +196,24 @@ public sealed class EditorScene
         Handles.Add(new Handle(HandleKind.MouthCenter, W(mf, 0), View: ViewKind.Front));
         Handles.Add(new Handle(HandleKind.MouthSize, W(mf + new Vec2(face.MouthWidth / 2, 0.06 * face.MouthWidth), 0), View: ViewKind.Front));
         Handles.Add(new Handle(HandleKind.MouthCenter, W(FaceGeometry.MouthCenter(bp, face, ViewKind.Side), SideShift), View: ViewKind.Side));
+    }
+
+    /// <summary>
+    /// The ear guide (SPEC 6.3, D22): its shape in the side view, where it is moved (diamond) and sized (the lobe);
+    /// in the front view small bumps on both sides of the head's outline at the same heights.
+    /// </summary>
+    private void AddEar(Blueprint bp, EarGuide ear)
+    {
+        bool editable = Editable(PartCatalog.Head);
+        var stroke = new StrokeStyle(editable ? 1.4 : 1.1, editable ? EyeColor : LockedColor);
+        Vec2 W(Vec2 p, double shift) => new(p.X + shift, -p.Y);
+        PathData Path(IEnumerable<CubicBezier> curve, double shift) =>
+            new PathData().AppendBeziers(curve.Select(b => new CubicBezier(W(b.P0, shift), W(b.C1, shift), W(b.C2, shift), W(b.P1, shift))), false);
+        foreach (var curve in EarGeometry.Side(bp, ear)) Items.Add(new PathItem(Path(curve, SideShift), stroke));
+        foreach (var curve in EarGeometry.Front(bp, ear)) Items.Add(new PathItem(Path(curve, 0), stroke));
+        if (!editable) return;
+        Handles.Add(new Handle(HandleKind.EarCenter, W(EarGeometry.Center(bp, ear), SideShift), View: ViewKind.Side));
+        Handles.Add(new Handle(HandleKind.EarSize, W(EarGeometry.Lobe(bp, ear), SideShift), View: ViewKind.Side));
     }
 
     /// <summary>

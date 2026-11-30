@@ -47,6 +47,15 @@ public static class PartSheetBuilder
         if (part == PartCatalog.Foot) DrawSoleView(items, bp, sideShift);
         if (part == PartCatalog.Head && bp.Eye is { } eye) DrawEyes(items, bp, eye, MapFront, MapSide);
         if (part == PartCatalog.Head && bp.Face is { } face) DrawFace(items, bp, face, MapFront, MapSide);
+        if (part == PartCatalog.Head && bp.Ear is { } ear)
+        {
+            // The ear guide (D22): thin lines, not cut lines
+            var earLine = new StrokeStyle(0.15, Rgb.Gray(110));
+            foreach (var c in EarGeometry.Side(bp, ear))
+                items.Add(new PathItem(new PathData().AppendBeziers(c.Select(b => MapBezier(b, MapSide)), false), earLine));
+            foreach (var c in EarGeometry.Front(bp, ear))
+                items.Add(new PathItem(new PathData().AppendBeziers(c.Select(b => MapBezier(b, MapFront)), false), earLine));
+        }
 
         // Section heights (gauge positions)
         foreach (var s in bp.Sections.Where(s => s.Part == part.Id))
@@ -82,7 +91,7 @@ public static class PartSheetBuilder
         string axis = part.BottomJoint is null ? "関節の中心を通る鉛直線" : "関節の中心を結ぶ軸";
         notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
         if (part == PartCatalog.Head && (bp.Eye is not null || bp.Face is not null))
-            notes.Add("細い線の目・あごの線（点線）・鼻・口は当たりです（切り取り線ではありません）。正面の鼻は側面図の鼻の頂点（小さな丸）の高さです。");
+            notes.Add("細い線の目・耳・あごの線（点線）・鼻・口は当たりです（切り取り線ではありません）。正面の鼻は側面図の鼻の頂点（小さな丸）の高さです。");
         if (part == PartCatalog.Foot)
             notes.Add("足裏の形（側面図の下）は、長さを側面図、幅を正面図の一番広いところに合わせています。");
         if (part.PalmSide)
