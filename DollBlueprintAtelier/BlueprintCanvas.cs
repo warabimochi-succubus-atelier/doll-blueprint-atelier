@@ -339,6 +339,14 @@ public sealed class BlueprintCanvas : FrameworkElement
         var hit = _session.HitTest(ToWorld(pos), HitTolerancePx / _scale);
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        // Double-click on a curve (not on a point): add a point there
+        if (e.ClickCount == 2 && hit is null && !ctrl && !shift)
+        {
+            if (_session.InsertPointAt(ToWorld(pos), HitTolerancePx * 1.5 / _scale))
+                DragCompleted?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
         // Ctrl / Shift + click on a point: add it to the selection or take it out
         if (hit is not null && (ctrl || shift))
         {
@@ -461,6 +469,19 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
+    /// <summary>Deletes the selected outline points; a message for any that must stay goes to <see cref="Notice"/>.</summary>
+    public void DeleteSelected()
+    {
+        if (_session is null) return;
+        int before = _session.Selection.Count;
+        string? message = _session.DeleteSelected();
+        if (message is not null) Notice?.Invoke(this, message);
+        if (_session.Selection.Count != before) DragCompleted?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Raised with a short message for the status line.</summary>
+    public event EventHandler<string>? Notice;
+
     /// <summary>Raised when a drag or a draft fit ends (used for autosave).</summary>
     public event EventHandler? DragCompleted;
 
@@ -479,6 +500,11 @@ public sealed class BlueprintCanvas : FrameworkElement
         else if (e.Key == Key.Escape && _session is not null)
         {
             _session.Select(null);
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Delete or Key.Back && _session is not null && !_dragging)
+        {
+            DeleteSelected();
             e.Handled = true;
         }
     }

@@ -65,6 +65,8 @@
                 <TextBlock Style="{StaticResource SectionTitle}" Text="選択中" />
                 <TextBlock x:Name="SelectionTitle" TextWrapping="Wrap" />
                 <StackPanel x:Name="SelectionFields" Margin="0,4,0,0" />
+                <Button x:Name="DeletePointsButton" Content="選んだ点を消す（Delete）" Click="DeletePoints_Click"
+                        HorizontalAlignment="Left" Margin="0,4,0,0" />
 
                 <TextBlock Style="{StaticResource SectionTitle}" Text="下書き（清書用の背景）" />
                 <Button Content="下書きを読み込む…" Click="ImportUnderlay_Click" HorizontalAlignment="Left" />
@@ -124,6 +126,7 @@
                     左ドラッグ：点・基準線・関節を動かす<LineBreak />
                     何もないところから左ドラッグ：囲んだ点をまとめて選ぶ<LineBreak />
                     Ctrl／Shift＋クリック：点を選択に足す・はずす<LineBreak />
+                    線の上をダブルクリック：点を足す　Delete：選んだ点を消す<LineBreak />
                     2 本指スワイプ／ホイール：表示を移動<LineBreak />
                     ピンチ／Ctrl＋ホイール：拡大・縮小<LineBreak />
                     右（中）ドラッグ：表示を移動<LineBreak />
