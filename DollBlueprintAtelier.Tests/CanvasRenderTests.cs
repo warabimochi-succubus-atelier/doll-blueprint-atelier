@@ -35,8 +35,17 @@ public class CanvasRenderTests
                 enc.Frames.Add(BitmapFrame.Create(bmp));
                 string dir = Path.Combine(SheetTests.FindRepoRoot(), "SampleOutputs");
                 Directory.CreateDirectory(dir);
-                using var f = File.Create(Path.Combine(dir, "editor.png"));
-                enc.Save(f);
+                using (var f = File.Create(Path.Combine(dir, "editor.png"))) enc.Save(f);
+
+                // Focused on the hand (D19): zoomed to the palm, the rest faint
+                session.FocusPart("hand");
+                canvas.FitTo(session.Scene.PartBounds(session.Blueprint, Parts.PartCatalog.Hand));
+                canvas.UpdateLayout();
+                var focused = new RenderTargetBitmap(1000, 800, 96, 96, PixelFormats.Pbgra32);
+                focused.Render(canvas);
+                var enc2 = new PngBitmapEncoder();
+                enc2.Frames.Add(BitmapFrame.Create(focused));
+                using (var f = File.Create(Path.Combine(dir, "editor-focus-hand.png"))) enc2.Save(f);
             }
             catch (Exception ex) { error = ex; }
         });

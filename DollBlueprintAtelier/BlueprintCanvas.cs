@@ -52,6 +52,17 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     private void OnChanged(object? sender, EventArgs e) => InvalidateVisual();
 
+    /// <summary>Zooms so <paramref name="b"/> (world mm) fills the canvas, e.g. a focused part (D19).</summary>
+    public void FitTo(DollBlueprintAtelier.Geometry.RectMm b)
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0 || b.Width <= 0 || b.Height <= 0) return;
+        _scale = Math.Clamp(Math.Min(ActualWidth / b.Width, ActualHeight / b.Height) * 0.95, 0.2, 60);
+        _offset = new Vector(
+            ActualWidth / 2 - (b.X + b.Width / 2) * _scale,
+            ActualHeight / 2 - (b.Y + b.Height / 2) * _scale);
+        InvalidateVisual();
+    }
+
     public void FitToView()
     {
         if (_session is null || ActualWidth <= 0 || ActualHeight <= 0)

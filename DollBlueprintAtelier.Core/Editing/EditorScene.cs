@@ -161,6 +161,41 @@ public sealed class EditorScene
     public static readonly Rgb EyeColor = new(90, 60, 130);
 
     /// <summary>
+    /// What to zoom to when focusing on a part (SPEC 5, D19), in world mm: its front and side views, with its joints.
+    /// The hand is its side view only (the palm); the foot is its side view and the sole view below it.
+    /// </summary>
+    public RectMm PartBounds(Blueprint bp, PartDefinition part)
+    {
+        var pts = new List<Vec2>();
+        var views = part == PartCatalog.Hand || part == PartCatalog.Foot ? new[] { ViewKind.Side } : new[] { ViewKind.Front, ViewKind.Side };
+        foreach (var view in views)
+        {
+            double shift = ShiftOf(view);
+            if (BlueprintGeometry.OutlineLoop(bp, part, view) is { } loop)
+                foreach (var b in loop)
+                    for (int i = 0; i <= 8; i++)
+                    {
+                        var p = b.At(i / 8.0);
+                        pts.Add(new Vec2(p.X + shift, -p.Y));
+                    }
+            foreach (var jid in part.Joints)
+            {
+                if (!bp.Joints.TryGetValue(jid, out var j)) continue;
+                var c = BlueprintGeometry.JointCenter(bp, jid, view);
+                double r = j.Diameter / 2;
+                pts.Add(new Vec2(c.X + shift - r, -c.Y - r));
+                pts.Add(new Vec2(c.X + shift + r, -c.Y + r));
+            }
+        }
+        if (part == PartCatalog.Foot && FootGeometry.Frame(bp) is { } f && !double.IsNaN(SoleCenterY))
+            pts.AddRange(FootGeometry.OutlinePoints(bp, f).Select(p => new Vec2(p.X + SideShift, SoleCenterY + p.Y)));
+        if (pts.Count == 0) return Bounds;
+        var r0 = RectMm.FromPoints(pts);
+        double pad = Math.Max(r0.Width, r0.Height) * 0.08 + 5;
+        return new RectMm(r0.X - pad, r0.Y - pad, r0.Width + 2 * pad, r0.Height + 2 * pad);
+    }
+
+    /// <summary>
     /// The placeholder eyes (SPEC 6.3, D16): both in the front view (the doll's left one edited, the other its mirror),
     /// one in the side view. The center moves the eye; the point at the outer corner (front view) sets its width.
     /// </summary>

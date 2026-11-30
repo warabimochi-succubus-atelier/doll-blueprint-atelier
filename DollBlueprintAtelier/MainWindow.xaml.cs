@@ -67,6 +67,7 @@ public partial class MainWindow : Window
                 editable.IsEnabled = shown.IsChecked == true;
             };
             editable.Click += (_, _) => _session.SetPartEditable(id, editable.IsChecked == true);
+            _partBoxes[id] = (shown, editable);
             foreach (var (el, col) in new (UIElement, int)[] { (name, 0), (shown, 1), (editable, 2) })
             {
                 Grid.SetRow(el, row);
@@ -75,6 +76,17 @@ public partial class MainWindow : Window
             }
             row++;
         }
+        // Focus on one part (D19): a button per part, and one to go back to the whole doll
+        foreach (var part in PartCatalog.All)
+        {
+            var b = new Button { Content = part.Name, Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 1, 6, 1), Tag = part.Id };
+            var p = part;
+            b.Click += (_, _) => Focus(p);
+            FocusPanel.Children.Add(b);
+        }
+        var all = new Button { Content = "全体に戻す", Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 1, 6, 1) };
+        all.Click += (_, _) => ExitFocus();
+        FocusPanel.Children.Add(all);
         Canvas.DragCompleted += (_, _) => Autosave();
         Canvas.Notice += (_, message) => StatusText.Text = message;
         Canvas.FitError += (_, message) =>
@@ -497,5 +509,38 @@ public partial class MainWindow : Window
     {
         Canvas.DeleteSelected();
         Canvas.Focus();
+    }
+
+    private readonly Dictionary<string, (CheckBox Shown, CheckBox Editable)> _partBoxes = new();
+
+    /// <summary>Focus on one part (D19): the others faint and locked, the view zoomed to it.</summary>
+    private void Focus(PartDefinition part)
+    {
+        _session.FocusPart(part.Id);
+        SyncPartBoxes();
+        Canvas.FitTo(_session.Scene.PartBounds(_session.Blueprint, part));
+        StatusText.Text = $"{part.Name}に集中しています（ほかのパーツは薄く表示してロック）。「全体に戻す」で元の表示に戻ります。";
+        Canvas.Focus();
+    }
+
+    private void ExitFocus()
+    {
+        _session.ExitFocus();
+        SyncPartBoxes();
+        Canvas.FitToView();
+        StatusText.Text = "";
+    }
+
+    /// <summary>The 表示 / 編集 checkboxes as the session has them (after a focus changed them).</summary>
+    private void SyncPartBoxes()
+    {
+        foreach (var (id, (shown, editable)) in _partBoxes)
+        {
+            shown.IsChecked = !_session.HiddenParts.Contains(id);
+            editable.IsChecked = !_session.LockedParts.Contains(id);
+            editable.IsEnabled = shown.IsChecked == true;
+        }
+        foreach (var b in FocusPanel.Children.OfType<Button>())
+            b.FontWeight = b.Tag is string t && t == _session.FocusedPart ? FontWeights.Bold : FontWeights.Normal;
     }
 }

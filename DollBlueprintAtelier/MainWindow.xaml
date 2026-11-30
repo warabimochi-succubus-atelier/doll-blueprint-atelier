@@ -61,6 +61,8 @@
                 </Grid>
                 <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
                            Text="「編集」を外すと、表示したまま点が出なくなります（胴と腕を見ながら胴だけ動かす、など）。表示と編集の設定は印刷には影響しません。" />
+                <TextBlock Text="1 つのパーツに集中して編集（ほかは薄く表示してロック）" Foreground="#666" FontSize="11" Margin="0,6,0,2" TextWrapping="Wrap" />
+                <WrapPanel x:Name="FocusPanel" />
 
                 <TextBlock Style="{StaticResource SectionTitle}" Text="選択中" />
                 <TextBlock x:Name="SelectionTitle" TextWrapping="Wrap" />
