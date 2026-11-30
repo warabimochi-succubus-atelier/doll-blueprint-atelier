@@ -52,6 +52,7 @@ public static class BlueprintGenerator
         bp.Palm = DefaultPalm(bp);
         bp.Eye = EyeGeometry.Default(bp);
         bp.Face = FaceGeometry.Default(bp);
+        bp.Ear = EarGeometry.Default(bp);
     }
 
     private static ShapePoint Sp((double U, double S) p) => new(p.U, p.S);
@@ -215,6 +216,12 @@ public static class BlueprintGenerator
         if (bp.Eye is null)
         {
             bp.Eye = EyeGeometry.Default(bp);
+            added = true;
+        }
+        // Files saved before the ear guide (D22)
+        if (bp.Ear is null || bp.Ear.Height <= 0)
+        {
+            bp.Ear = EarGeometry.Default(bp);
             added = true;
         }
         // Files saved before the jaw line and mouth guides (D20)

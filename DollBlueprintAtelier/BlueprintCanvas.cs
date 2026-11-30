@@ -135,6 +135,7 @@ public sealed class BlueprintCanvas : FrameworkElement
                     break;
                 case HandleKind.EyeCenter:
                 case HandleKind.MouthCenter:
+                case HandleKind.EarCenter:
                 {
                     var eyePen = new Pen(new SolidColorBrush(Color.FromRgb(90, 60, 130)), 1.5);
                     var fill = selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White;
@@ -151,6 +152,7 @@ public sealed class BlueprintCanvas : FrameworkElement
                 }
                 case HandleKind.EyeSize:
                 case HandleKind.MouthSize:
+                case HandleKind.EarSize:
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(90, 60, 130)),
                         null, p, 3, 3);
                     break;

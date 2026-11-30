@@ -44,3 +44,17 @@ public sealed class GuidePoint
     public GuidePoint() { }
     public GuidePoint(double t, double x) { T = t; X = x; }
 }
+
+/// <summary>
+/// The ear guide (SPEC 6.3, 11.1 D22): placed in the side view (where the ear's shape shows); the front view shows it
+/// as small bumps on both sides of the head's outline at the same heights. Not a cut line; printed as a thin guide.
+/// </summary>
+public sealed class EarGuide
+{
+    /// <summary>Height of the ear's center: 0 = the chin line, 1 = the crown.</summary>
+    public double T { get; set; }
+    /// <summary>Side view: the ear's center in front of the neck joint center, mm (behind it is negative).</summary>
+    public double Z { get; set; }
+    /// <summary>Height of the ear (top to lobe), mm.</summary>
+    public double Height { get; set; }
+}

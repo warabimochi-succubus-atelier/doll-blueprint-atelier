@@ -443,6 +443,13 @@ public sealed class EditorSession
                     p.X = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
                 break;
             }
+            case HandleKind.EarCenter when bp.Ear is { } ear:
+                ear.T = FaceGeometry.T(bp, y);
+                ear.Z = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
+                break;
+            case HandleKind.EarSize when bp.Ear is { } ear:
+                ear.Height = Math.Clamp(2 * (FaceGeometry.Y(bp, ear.T) - y), 1, bp.Params.TotalHeight * 0.2);
+                break;
             case HandleKind.MouthCenter when bp.Face is { } face:
                 face.MouthT = FaceGeometry.T(bp, y);
                 if (h.View == ViewKind.Side) face.MouthZ = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
@@ -570,6 +577,13 @@ public sealed class EditorSession
                         : Value("首関節の中心から前へ", "mm", () => p.X, v => p.X = v));
                 return values;
             }
+            case HandleKind.EarCenter or HandleKind.EarSize when bp.Ear is { } ear:
+                return new[]
+                {
+                    Value("高さ（あご 0〜頭頂 100）", "%", () => ear.T * 100, v => ear.T = Math.Clamp(v / 100, FaceGeometry.MinT, 1)),
+                    Value("側面：首関節の中心から前へ（後ろは −）", "mm", () => ear.Z, v => ear.Z = v),
+                    Value("耳の高さ（上〜耳たぶ）", "mm", () => ear.Height, v => ear.Height = Math.Clamp(v, 1, bp.Params.TotalHeight * 0.2)),
+                };
             case HandleKind.MouthCenter or HandleKind.MouthSize when bp.Face is { } face:
                 return new[]
                 {
@@ -654,6 +668,8 @@ public sealed class EditorSession
             HandleKind.JawPoint => h.View == ViewKind.Front
                 ? (h.Index == Blueprint.Face!.JawFront.Count - 1 ? "あごの線（正面）：あご先" : $"あごの線（正面） {h.Index + 1} 番目（左右対称）")
                 : $"あごの線（側面） {h.Index + 1} 番目",
+            HandleKind.EarCenter => "耳の当たり（位置。正面図には頭の輪郭の両側に出ます）",
+            HandleKind.EarSize => "耳の当たり（大きさ）",
             HandleKind.MouthCenter => "口の当たり（位置）",
             HandleKind.MouthSize => "口の当たり（幅）",
             HandleKind.PalmPoint => $"手（側面・手のひらの形） {h.Index + 1} 番目",
