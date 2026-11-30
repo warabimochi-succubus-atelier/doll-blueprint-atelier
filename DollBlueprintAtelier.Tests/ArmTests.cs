@@ -65,7 +65,7 @@ public class ArmTests
         // The middle finger reaches the fingertip line
         Assert.InRange(pts.Min(p => p.Y) - f.TipY, -0.05, 0.05);
         // The palm's little-finger edge follows the side view's width (the little finger itself may spread past it)
-        Assert.Equal(-0.98 * f.BackWidth, HandGeometry.OutlinePoint(f, bp.Palm.LittleEdge).X, 6);
+        Assert.Equal(-0.98 * f.BackWidth, HandGeometry.OutlinePoint(f, bp.Palm.Points[2]).X, 6);
         // Palm toward the body: the side view (width) is wider than the front view (thickness)
         var e = BlueprintGeometry.SectionAt(bp, PartCatalog.Hand, (f.WristY + f.TipY) / 2)!;
         Assert.True(e.Depth > 1.5 * e.Width);
@@ -87,14 +87,14 @@ public class ArmTests
     {
         var s = new EditorSession(New());
         var palm = s.Scene.Handles.Where(h => h.Kind == HandleKind.PalmPoint).ToList();
-        Assert.Equal(6, palm.Count);
+        Assert.Equal(s.Blueprint.Palm.Points.Count, palm.Count);
         Assert.All(palm, h => Assert.True(h.Position.X > s.Scene.SideShift));
         var h = palm[2]; // little-finger edge
         s.Select(h);
-        Assert.StartsWith("手のひら：小指側のふち", s.SelectedTitle());
+        Assert.StartsWith("手の形 3 番目", s.SelectedTitle());
         s.BeginDrag(h);
         s.DragTo(h.Position + new Vec2(-500, 0)); // far toward the little-finger side: clamped
-        Assert.Equal(-1, s.Blueprint.Palm.LittleEdge.S);
+        Assert.Equal(-HandGeometry.MaxAcross, s.Blueprint.Palm.Points[2].S);
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public class PartVisibilityTests
         s.SetPartVisible("upperarm", false);
         s.SetPartVisible("hand", false);
         Assert.DoesNotContain(s.Scene.Handles, h => h.ContourId?.StartsWith("upperarm.") == true);
-        Assert.DoesNotContain(s.Scene.Handles, h => h.Kind == Editing.HandleKind.FingerTip);
+        Assert.DoesNotContain(s.Scene.Handles, h => h.Kind == Editing.HandleKind.PalmPoint);
         Assert.Contains(s.Scene.Handles, h => h.ContourId?.StartsWith("chest.") == true);
         s.SetPartVisible("upperarm", true);
         Assert.Contains(s.Scene.Handles, h => h.ContourId?.StartsWith("upperarm.") == true);

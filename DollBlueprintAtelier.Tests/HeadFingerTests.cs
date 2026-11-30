@@ -71,138 +71,92 @@ public class FingerTests
 {
     private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
 
-    [Fact]
-    public void Palm_has_five_fingers_little_to_thumb()
-    {
-        var bp = New();
-        Assert.Equal(PalmShape.FingerOrder, bp.Palm.Fingers.Select(f => f.Id));
-        var frame = HandGeometry.Frame(bp)!;
-        var thumb = HandGeometry.Shape(frame, bp.Palm.Fingers[4]);
-        Assert.True(thumb.Dir.X > 0, "親指は親指側に開く");
-    }
+    /// <summary>
+    /// Palm points (6) and the fingers' points: 11 for each of the four fingers, 9 for the thumb, less one for each of
+    /// the three clefts between the four fingers (their two base corners become one point).
+    /// </summary>
+    public const int HandPointCount = 6 + 4 * 11 + 9 - 3;
+
+    private static List<Vec2> Samples(Blueprint bp, HandFrame f) =>
+        HandGeometry.Outline(bp, f).SelectMany(b => Enumerable.Range(0, 33).Select(i => b.At(i / 32.0))).ToList();
 
     [Fact]
-    public void Outline_is_one_closed_loop_through_every_fingertip()
+    public void Hand_is_one_outline_of_points_with_five_fingers()
     {
         var bp = New();
         var f = HandGeometry.Frame(bp)!;
+        Assert.Equal(HandPointCount, bp.Palm.Points.Count);
         var loop = HandGeometry.Outline(bp, f);
         for (int i = 1; i < loop.Count; i++) Assert.Equal(loop[i - 1].P1, loop[i].P0);
         Assert.Equal(loop[^1].P1, loop[0].P0);
-        // Each round tip reaches the finger's tip point
-        var pts = loop.SelectMany(b => Enumerable.Range(0, 33).Select(i => b.At(i / 32.0))).ToList();
-        foreach (var finger in bp.Palm.Fingers)
-        {
-            var fs = HandGeometry.Shape(f, finger);
-            Assert.True(pts.Min(p => Vec2.Distance(p, fs.Tip)) < 0.05, finger.Id);
-        }
+        // Five fingertips: the outline goes down to a tip and back up five times below the palm
+        var pts = HandGeometry.OutlinePoints(bp, f);
+        double palmLine = f.WristY - 0.62 * f.Length;
+        int tips = 0;
+        for (int i = 1; i < pts.Count - 1; i++)
+            if (pts[i].Y < palmLine && pts[i].Y < pts[i - 1].Y && pts[i].Y < pts[i + 1].Y) tips++;
+        Assert.Equal(4, tips); // the thumb's tip is beside the palm, above that line
+        // The thumb sticks out past the side view's width on the thumb side
+        Assert.Contains(bp.Palm.Points, p => p.S > 1);
     }
 
     [Fact]
-    public void Fingers_have_knuckles_thumb_two_phalanges_others_three()
+    public void Dragging_a_hand_point_moves_only_that_point()
     {
         var s = new EditorSession(New());
-        Assert.All(s.Blueprint.Palm.Fingers, x => Assert.Equal(x.Id == "thumb" ? 2 : 3, x.Phalanges.Count));
-        Assert.Equal(4 * 2 + 1, s.Scene.Handles.Count(h => h.Kind == HandleKind.FingerKnuckle));
-        Assert.Equal(5, s.Scene.Handles.Count(h => h.Kind == HandleKind.FingerTip));
-        var dip = s.Scene.Handles.First(h => h.Kind == HandleKind.FingerKnuckle && h.Index == 2 && h.Sub == 1);
-        s.Select(dip);
-        Assert.Equal("中指の第一関節", s.SelectedTitle());
-        var pip = s.Scene.Handles.First(h => h.Kind == HandleKind.FingerKnuckle && h.Index == 2 && h.Sub == 0);
-        s.Select(pip);
-        Assert.Equal("中指の第二関節", s.SelectedTitle());
+        var before = s.Blueprint.Palm.Points.Select(p => (p.U, p.S)).ToList();
+        var h = s.Scene.Handles.First(x => x.Kind == HandleKind.PalmPoint && x.Index == 20);
+        s.BeginDrag(h);
+        s.DragTo(h.Position + new Vec2(2, 0));
+        var after = s.Blueprint.Palm.Points.Select(p => (p.U, p.S)).ToList();
+        Assert.Equal(before.Count - 1, before.Zip(after).Count(x => x.First == x.Second));
+        Assert.True(after[20].S > before[20].S);
+        s.Select(h);
+        Assert.Contains(s.SelectedValues(), v => v.Label.StartsWith("幅の割合"));
     }
 
     [Fact]
-    public void Dragging_a_knuckle_bends_there_and_the_rest_of_the_finger_swings_along()
+    public void Older_finger_file_is_turned_into_outline_points_keeping_its_shape()
     {
-        var s = new EditorSession(New());
-        var f = HandGeometry.Frame(s.Blueprint)!;
-        var finger = s.Blueprint.Palm.Fingers[2]; // middle
-        double u = finger.U, sx = finger.S;
-        double tipLen = finger.Phalanges[2].Length, tipBend = finger.Phalanges[2].Bend;
-        var pip = s.Scene.Handles.First(h => h.Kind == HandleKind.FingerKnuckle && h.Index == 2 && h.Sub == 1);
-        var start = s.Scene.Handles.First(h => h.Kind == HandleKind.FingerKnuckle && h.Index == 2 && h.Sub == 0).Position;
-        s.BeginDrag(pip);
-        // 8 mm straight toward the thumb side from the knuckle before it: a 90° bend, that phalanx 8 mm long
-        s.DragTo(start + new Vec2(8, 0));
-        Assert.Equal(90, finger.Phalanges[1].Bend, 6);
-        Assert.Equal(8 / f.Length, finger.Phalanges[1].Length, 6);
-        // The base and the last phalanx are unchanged: it keeps its length and bend and swings along
-        Assert.Equal((u, sx), (finger.U, finger.S));
-        Assert.Equal((tipLen, tipBend), (finger.Phalanges[2].Length, finger.Phalanges[2].Bend));
-        var shape = HandGeometry.Shape(f, finger);
-        Assert.True(shape.Tip.X > shape.Points[2].X + 1, "the tip now points to the thumb side");
-        s.Select(s.Scene.Handles.First(h => h.Kind == HandleKind.FingerTip && h.Index == 2));
-        Assert.Equal("中指の先（長さと曲げ）", s.SelectedTitle());
-        Assert.Contains(s.SelectedValues(), v => v.Label.StartsWith("曲げ"));
-        Assert.Contains(s.SelectedValues(), v => v.Label.StartsWith("太さ"));
-    }
-
-    [Fact]
-    public void Bends_are_limited_to_a_right_angle()
-    {
-        var s = new EditorSession(New());
-        var finger = s.Blueprint.Palm.Fingers[1];
-        var tip = s.Scene.Handles.First(h => h.Kind == HandleKind.FingerTip && h.Index == 1);
-        var knuckle = s.Scene.Handles.First(h => h.Kind == HandleKind.FingerKnuckle && h.Index == 1 && h.Sub == 1).Position;
-        s.BeginDrag(tip);
-        s.DragTo(knuckle + new Vec2(0, -10)); // straight back toward the wrist (world y down = palm y up)
-        Assert.Equal(HandGeometry.MaxBendDeg, Math.Abs(finger.Phalanges[2].Bend), 6);
-    }
-
-    [Fact]
-    public void Whole_finger_length_scales_every_phalanx()
-    {
-        var s = new EditorSession(New());
-        var finger = s.Blueprint.Palm.Fingers[3];
-        double first = finger.Phalanges[0].Length, total = finger.TotalLength;
-        s.Select(s.Scene.Handles.First(h => h.Kind == HandleKind.FingerBase && h.Index == 3));
-        s.SelectedValues().First(v => v.Label.StartsWith("指全体の長さ")).Set(total * 200);
-        Assert.Equal(2 * total, finger.TotalLength, 9);
-        Assert.Equal(2 * first, finger.Phalanges[0].Length, 9);
-    }
-
-    [Fact]
-    public void Bent_finger_outline_stays_closed_and_reaches_the_tip()
-    {
-        var bp = New();
-        foreach (var x in bp.Palm.Fingers.Take(4)) { x.Phalanges[1].Bend = 35; x.Phalanges[2].Bend = 40; }
-        var f = HandGeometry.Frame(bp)!;
-        var loop = HandGeometry.Outline(bp, f);
-        for (int i = 1; i < loop.Count; i++) Assert.Equal(loop[i - 1].P1, loop[i].P0);
-        Assert.Equal(loop[^1].P1, loop[0].P0);
-        var pts = loop.SelectMany(b => Enumerable.Range(0, 33).Select(i => b.At(i / 32.0))).ToList();
-        foreach (var finger in bp.Palm.Fingers)
-            Assert.True(pts.Min(p => Vec2.Distance(p, HandGeometry.Shape(f, finger).Tip)) < 0.05, finger.Id);
-    }
-
-    [Fact]
-    public void Older_straight_finger_becomes_phalanges_and_palm_gets_new_points()
-    {
+        // As saved in D13: palm points and fingers with phalanges, no outline points
         var bp = New();
         var json = JsonNode.Parse(BlueprintJson.Serialize(bp))!.AsObject();
-        var palm = json["palm"]!.AsObject();
-        palm.Remove("thenar");
-        palm.Remove("hypothenar");
-        foreach (var fx in palm["fingers"]!.AsArray())
+        var fingers = new JsonArray();
+        foreach (var x in BlueprintGenerator.DefaultFingers())
         {
-            var o = fx!.AsObject();
-            o.Remove("phalanges");
-            o["length"] = 0.40;
-            o["angle"] = 12.0;
+            var phal = new JsonArray();
+            for (int k = 0; k < x.Phalanges.Count; k++)
+                phal.Add(new JsonObject { ["length"] = x.Phalanges[k].Length, ["bend"] = k == 1 && x.Id == "middle" ? 30.0 : x.Phalanges[k].Bend });
+            fingers.Add(new JsonObject { ["id"] = x.Id, ["u"] = x.U, ["s"] = x.S, ["width"] = x.Width, ["phalanges"] = phal });
         }
+        JsonObject Pt(double u, double s) => new() { ["u"] = u, ["s"] = s };
+        json["palm"] = new JsonObject
+        {
+            ["wristThumb"] = Pt(0, 0.6), ["wristLittle"] = Pt(0, -0.62), ["littleEdge"] = Pt(0.35, -0.98), ["web"] = Pt(0.44, 0.66),
+            ["fingers"] = fingers,
+        };
         var back = BlueprintJson.Deserialize(json.ToJsonString());
-        var middle = back.Palm.Fingers[2];
-        Assert.Equal(3, middle.Phalanges.Count);
-        Assert.Equal(0.40, middle.TotalLength, 9);
-        Assert.Equal(12.0, middle.Phalanges[0].Bend, 9);
-        Assert.Equal(0, middle.Phalanges[1].Bend);
-        Assert.Equal(2, back.Palm.Fingers[4].Phalanges.Count);
-        Assert.NotEqual(0, back.Palm.Thenar.U);
-        Assert.NotEqual(0, back.Palm.Hypothenar.U);
-        // The old keys are not written again
-        Assert.DoesNotContain("\"angle\"", BlueprintJson.Serialize(back));
+        Assert.Equal(HandPointCount, back.Palm.Points.Count);
+        Assert.False(back.Palm.HasLegacy);
+        Assert.DoesNotContain("\"fingers\"", BlueprintJson.Serialize(back));
+        // The bent middle finger is kept: its points differ from the straight default
+        Assert.NotEqual(New().Palm.Points.Select(p => (p.U, p.S)), back.Palm.Points.Select(p => (p.U, p.S)));
+    }
+
+    [Fact]
+    public void Older_knuckle_less_finger_file_still_converts()
+    {
+        var json = JsonNode.Parse(BlueprintJson.Serialize(New()))!.AsObject();
+        json["palm"] = JsonNode.Parse("""
+            { "wristThumb": {"u":0,"s":0.6}, "wristLittle": {"u":0,"s":-0.62}, "littleEdge": {"u":0.35,"s":-0.98}, "web": {"u":0.44,"s":0.66},
+              "fingers": [ {"id":"little","u":0.62,"s":-0.74,"length":0.3,"width":0.17,"angle":-5},
+                           {"id":"ring","u":0.57,"s":-0.32,"length":0.39,"width":0.19,"angle":-2},
+                           {"id":"middle","u":0.55,"s":0.1,"length":0.45,"width":0.2,"angle":0},
+                           {"id":"index","u":0.57,"s":0.5,"length":0.4,"width":0.2,"angle":3},
+                           {"id":"thumb","u":0.3,"s":0.78,"length":0.34,"width":0.24,"angle":30} ] }
+            """);
+        var back = BlueprintJson.Deserialize(json.ToJsonString());
+        Assert.Equal(HandPointCount, back.Palm.Points.Count);
     }
 
     [Fact]
@@ -211,7 +165,45 @@ public class FingerTests
         var json = JsonNode.Parse(BlueprintJson.Serialize(New()))!.AsObject();
         json["palm"] = JsonNode.Parse("""{ "outline": [ { "u": 0, "s": 0.5 }, { "u": 1, "s": 0 }, { "u": 0, "s": -0.5 } ] }""");
         var back = BlueprintJson.Deserialize(json.ToJsonString());
-        Assert.Equal(5, back.Palm.Fingers.Count);
+        Assert.Equal(HandPointCount, back.Palm.Points.Count);
+    }
+}
+
+public class ToeTests
+{
+    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+
+    /// <summary>Outer side (4), five toes of 7 points less one per cleft between them, inner side (4).</summary>
+    public static readonly int SoleOutlineCount = ProportionTable.SoleOutlineOuter.Count + 7 * ProportionTable.Toes.Count -
+        (ProportionTable.Toes.Count - 1) + ProportionTable.SoleOutlineInner.Count;
+
+    [Fact]
+    public void Sole_outline_has_five_toes_and_the_big_toe_reaches_the_tip()
+    {
+        var bp = New();
+        var f = FootGeometry.Frame(bp)!;
+        Assert.Equal(SoleOutlineCount, bp.FootSole.Outline.Count);
+        Assert.Equal(1, bp.FootSole.Outline.Max(p => p.U), 6);
+        Assert.All(bp.FootSole.Outline, p => Assert.InRange(p.S, -1, 1));
+        // Toe tips: local maxima along the foot in the toe region
+        var pts = FootGeometry.OutlinePoints(bp, f);
+        int tips = 0;
+        for (int i = 1; i < pts.Count - 1; i++)
+            if (pts[i].X > f.HeelZ + 0.8 * f.Length && pts[i].X > pts[i - 1].X && pts[i].X > pts[i + 1].X) tips++;
+        Assert.Equal(5, tips);
+    }
+
+    [Fact]
+    public void Untouched_older_sole_gets_toes_but_an_edited_one_is_kept()
+    {
+        var json = JsonNode.Parse(BlueprintJson.Serialize(New()))!.AsObject();
+        var legacy = new JsonArray(ProportionTable.LegacySoleOutline.Select(p => (JsonNode)new JsonObject { ["u"] = p.U, ["s"] = p.S }).ToArray());
+        json["footSole"]!["outline"] = legacy;
+        Assert.Equal(SoleOutlineCount, BlueprintJson.Deserialize(json.ToJsonString()).FootSole.Outline.Count);
+
+        legacy[3]!["s"] = 0.9; // edited
+        json["footSole"]!["outline"] = JsonNode.Parse(legacy.ToJsonString());
+        Assert.Equal(ProportionTable.LegacySoleOutline.Count, BlueprintJson.Deserialize(json.ToJsonString()).FootSole.Outline.Count);
     }
 }
 
@@ -225,13 +217,12 @@ public class PartLockTests
         s.SetPartEditable("upperarm", false);
         s.SetPartEditable("hand", false);
         Assert.DoesNotContain(s.Scene.Handles, h => h.ContourId?.StartsWith("upperarm.") == true);
-        Assert.DoesNotContain(s.Scene.Handles, h => h.Kind is HandleKind.FingerTip or HandleKind.PalmPoint);
+        Assert.DoesNotContain(s.Scene.Handles, h => h.Kind == HandleKind.PalmPoint);
         // Still shown (faint), so the drawing has the same outlines
         Assert.Contains(s.Scene.Items.OfType<PathItem>(), p => p.Stroke?.Color == EditorScene.LockedColor);
         Assert.Contains(s.Scene.Handles, h => h.ContourId?.StartsWith("chest.") == true);
         s.SetPartEditable("upperarm", true);
         Assert.Contains(s.Scene.Handles, h => h.ContourId?.StartsWith("upperarm.") == true);
-        // Only the editing guides go: the dashed finger lines of the palm view (14) and a few more
-        Assert.True(s.Scene.Items.OfType<PathItem>().Count() >= outlinesBefore - 20);
+        Assert.True(s.Scene.Items.OfType<PathItem>().Count() >= outlinesBefore - 5);
     }
 }
