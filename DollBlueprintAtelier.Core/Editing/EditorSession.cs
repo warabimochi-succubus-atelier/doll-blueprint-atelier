@@ -171,6 +171,167 @@ public sealed class EditorSession
         _group = null;
     }
 
+    /// <summary>
+    /// Adds an outline point where <paramref name="world"/> is on an editable curve (SPEC 5, D18): a contour, the side
+    /// view's sole line, the sole outline or the hand outline, between the two points around it. The new point is
+    /// selected. Returns false when no curve is that close.
+    /// </summary>
+    public bool InsertPointAt(Vec2 world, double toleranceMm)
+    {
+        var bp = Blueprint;
+        (HandleKind Kind, string? ContourId, int Segment, double Distance)? best = null;
+        foreach (var (kind, contourId, pts, closed) in Curves())
+        {
+            var curve = closed ? CatmullRom.ToBeziersClosed(pts) : CatmullRom.ToBeziers(pts);
+            for (int i = 0; i < curve.Count; i++)
+            {
+                double d = Enumerable.Range(0, 25).Min(k => Vec2.Distance(curve[i].At(k / 24.0), world));
+                if (d < toleranceMm && (best is null || d < best.Value.Distance)) best = (kind, contourId, i, d);
+            }
+        }
+        if (best is not { } b) return false;
+        // Points kept in order along a line need room between their neighbours
+        if (b.Kind == HandleKind.ControlPoint)
+        {
+            var c = bp.Contours[b.ContourId!];
+            if (c.Points[b.Segment + 1].T - c.Points[b.Segment].T < 0.03) return false;
+        }
+        if (b.Kind == HandleKind.SoleProfile)
+        {
+            var prof = bp.FootSole.Profile;
+            double lo = b.Segment > 0 ? prof[b.Segment - 1].U : 0, hi = b.Segment < prof.Count ? prof[b.Segment].U : 1;
+            if (hi - lo < 0.05) return false;
+        }
+
+        PushUndo();
+        int index = b.Segment + 1; // between point Segment and the next one
+        switch (b.Kind)
+        {
+            case HandleKind.ControlPoint:
+            {
+                var c = bp.Contours[b.ContourId!];
+                var a = c.Points[b.Segment];
+                var n = c.Points[b.Segment + 1];
+                c.Points.Insert(index, new ControlPoint(a.From, a.To, (a.T + n.T) / 2, (a.Offset + n.Offset) / 2));
+                break;
+            }
+            case HandleKind.SoleProfile:
+                // The curve's points include the two fixed ends: segment i runs between interior points i − 1 and i
+                index = b.Segment;
+                bp.FootSole.Profile.Insert(index, new SoleProfilePoint());
+                break;
+            case HandleKind.SoleOutline:
+                bp.FootSole.Outline.Insert(index, new ShapePoint());
+                break;
+            case HandleKind.PalmPoint:
+                bp.Palm.Points.Insert(index, new HandPoint());
+                break;
+        }
+        // Place it exactly where clicked (and within its neighbours' order) as if it had been dragged there
+        Rebuild();
+        var handle = Scene.Handles.FirstOrDefault(h => h.Kind == b.Kind && h.ContourId == b.ContourId && h.Index == index);
+        if (handle is not null)
+        {
+            if (b.Kind == HandleKind.SoleProfile)
+            {
+                // Its order along the foot comes from its neighbours; start between them
+                var prof = bp.FootSole.Profile;
+                double lo = index > 0 ? prof[index - 1].U : 0, hi = index < prof.Count - 1 ? prof[index + 1].U : 1;
+                prof[index].U = (lo + hi) / 2;
+            }
+            Apply(handle, world);
+            Rebuild();
+            handle = FindSame(handle);
+        }
+        IsDirty = true;
+        _selection.Clear();
+        if (handle is not null) _selection.Add(handle);
+        Selected = handle;
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>
+    /// Deletes the selected outline points (SPEC 5, D18). The ends that hold a curve in place stay: a contour's two end
+    /// points (on the joint lines) and the hand outline's two wrist corners; an outline keeps at least 3 points.
+    /// Returns a message when some points could not be deleted, else null.
+    /// </summary>
+    public string? DeleteSelected()
+    {
+        var bp = Blueprint;
+        var targets = _selection.Where(Groupable).ToList();
+        if (targets.Count == 0) return null;
+        int kept = 0;
+        bool changed = false;
+        foreach (var group in targets.GroupBy(h => (h.Kind, h.ContourId)))
+        {
+            var indices = group.Select(h => h.Index).Distinct().OrderByDescending(i => i).ToList();
+            int count = group.Key.Kind switch
+            {
+                HandleKind.ControlPoint => bp.Contours[group.Key.ContourId!].Points.Count,
+                HandleKind.SoleProfile => bp.FootSole.Profile.Count,
+                HandleKind.SoleOutline => bp.FootSole.Outline.Count,
+                _ => bp.Palm.Points.Count,
+            };
+            bool fixedEnds = group.Key.Kind is HandleKind.ControlPoint or HandleKind.PalmPoint;
+            int min = group.Key.Kind switch { HandleKind.ControlPoint => 2, HandleKind.SoleProfile => 0, _ => 3 };
+            foreach (int i in indices)
+            {
+                if ((fixedEnds && (i == 0 || i == count - 1)) || count <= min)
+                {
+                    kept++;
+                    continue;
+                }
+                if (!changed) PushUndo();
+                changed = true;
+                switch (group.Key.Kind)
+                {
+                    case HandleKind.ControlPoint: bp.Contours[group.Key.ContourId!].Points.RemoveAt(i); break;
+                    case HandleKind.SoleProfile: bp.FootSole.Profile.RemoveAt(i); break;
+                    case HandleKind.SoleOutline: bp.FootSole.Outline.RemoveAt(i); break;
+                    default: bp.Palm.Points.RemoveAt(i); break;
+                }
+                count--;
+            }
+        }
+        if (changed)
+        {
+            IsDirty = true;
+            Rebuild();
+            _selection.Clear();
+            Selected = null;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+        return kept == 0 ? null
+            : $"{kept} 点は消せませんでした（輪郭の両端の点・手首の角の点は残します。輪郭は 3 点より少なくできません）。";
+    }
+
+    /// <summary>The editable curves of the scene in world space, through the points their handles stand for.</summary>
+    private IEnumerable<(HandleKind Kind, string? ContourId, List<Vec2> Points, bool Closed)> Curves()
+    {
+        foreach (var g in Scene.Handles.Where(Groupable).GroupBy(h => (h.Kind, h.ContourId)))
+        {
+            var pts = g.OrderBy(h => h.Index).Select(h => h.Position).ToList();
+            switch (g.Key.Kind)
+            {
+                case HandleKind.SoleProfile when FootGeometry.Frame(Blueprint) is { } f:
+                {
+                    // The sole line also runs through its two fixed ends
+                    var all = FootGeometry.ProfilePoints(Blueprint, f);
+                    pts.Insert(0, new Vec2(all[0].X + Scene.SideShift, -all[0].Y));
+                    pts.Add(new Vec2(all[^1].X + Scene.SideShift, -all[^1].Y));
+                    yield return (g.Key.Kind, null, pts, false);
+                    break;
+                }
+                case HandleKind.SoleProfile:
+                    break;
+                default:
+                    if (pts.Count >= 2) yield return (g.Key.Kind, g.Key.ContourId, pts, g.Key.Kind == HandleKind.SoleOutline);
+                    break;
+            }
+        }
+    }
+
     /// <summary>After the scene is rebuilt: the selection's handles at their new positions; gone ones drop out.</summary>
     private void RefreshSelection()
     {

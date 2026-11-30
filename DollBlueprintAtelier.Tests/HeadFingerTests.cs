@@ -72,10 +72,16 @@ public class FingerTests
     private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
 
     /// <summary>
-    /// Palm points (6) and the fingers' points: 11 for each of the four fingers, 9 for the thumb, less one for each of
-    /// the three clefts between the four fingers (their two base corners become one point).
+    /// The default hand (D18): palm points (6) and 7 points per finger (base corners, the ends of the round tip, three
+    /// points around it), less one for each of the three clefts between the four fingers.
     /// </summary>
-    public const int HandPointCount = 6 + 4 * 11 + 9 - 3;
+    public const int HandPointCount = 6 + 5 * 7 - 3;
+
+    /// <summary>
+    /// A hand converted from an older file keeps its knuckles: 11 points for each of the four fingers, 9 for the thumb,
+    /// less the three clefts.
+    /// </summary>
+    public const int LegacyHandPointCount = 6 + 4 * 11 + 9 - 3;
 
     [Fact]
     public void Hand_is_one_outline_of_points_with_five_fingers()
@@ -133,7 +139,7 @@ public class FingerTests
             ["fingers"] = fingers,
         };
         var back = BlueprintJson.Deserialize(json.ToJsonString());
-        Assert.Equal(HandPointCount, back.Palm.Points.Count);
+        Assert.Equal(LegacyHandPointCount, back.Palm.Points.Count);
         Assert.False(back.Palm.HasLegacy);
         Assert.DoesNotContain("\"fingers\"", BlueprintJson.Serialize(back));
         // The bent middle finger is kept: its points differ from the straight default
@@ -153,7 +159,7 @@ public class FingerTests
                            {"id":"thumb","u":0.3,"s":0.78,"length":0.34,"width":0.24,"angle":30} ] }
             """);
         var back = BlueprintJson.Deserialize(json.ToJsonString());
-        Assert.Equal(HandPointCount, back.Palm.Points.Count);
+        Assert.Equal(LegacyHandPointCount, back.Palm.Points.Count);
     }
 
     [Fact]

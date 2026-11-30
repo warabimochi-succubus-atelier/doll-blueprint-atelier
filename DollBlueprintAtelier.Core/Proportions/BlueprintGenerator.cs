@@ -146,7 +146,7 @@ public static class BlueprintGenerator
         var points = new[] { palm.WristLittle ?? d[0], palm.Hypothenar ?? d[1], palm.LittleEdge ?? d[2], palm.Web ?? d[3], palm.Thenar ?? d[4], palm.WristThumb ?? d[5] };
         if (palm.Fingers is not { Count: 5 } fingers) return DefaultPalm(bp).Points;
         foreach (var finger in fingers) finger.Migrate();
-        return HandGeometry.FromFingers(f, front, back, points, fingers);
+        return HandGeometry.FromFingers(f, front, back, points, fingers, knuckles: true);
     }
 
     /// <summary>

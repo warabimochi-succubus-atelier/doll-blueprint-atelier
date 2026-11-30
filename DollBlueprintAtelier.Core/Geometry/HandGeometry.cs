@@ -60,8 +60,13 @@ public static class HandGeometry
     /// <param name="backWidth">mm that S = −1 stands for on the little-finger side.</param>
     /// <param name="palm">wrist (little-finger side), heel of the hand, little-finger edge, web, ball of the thumb, wrist (thumb side).</param>
     /// <param name="fingers">From the little finger to the thumb (<see cref="PalmShape.FingerOrder"/>).</param>
+    /// <param name="knuckles">
+    /// Put points on both sides at each knuckle (keeps bent fingers bent, for older files). Without them each finger
+    /// has its two base corners, the two ends of the round tip and three points around it (D18): fewer points, and
+    /// points can be added where a finger should bend.
+    /// </param>
     public static List<HandPoint> FromFingers(HandFrame f, double frontWidth, double backWidth,
-        IReadOnlyList<ShapePoint> palm, IReadOnlyList<Finger> fingers)
+        IReadOnlyList<ShapePoint> palm, IReadOnlyList<Finger> fingers, bool knuckles = false)
     {
         // Palm space: x across (thumb side positive), y = height
         Vec2 P(ShapePoint p) => new(p.S >= 0 ? p.S * frontWidth : p.S * backWidth, f.WristY - f.Length * p.U);
@@ -72,6 +77,7 @@ public static class HandGeometry
             bool thumb = finger.Id == "thumb";
             if (thumb) pts.Add(P(palm[3])); // the web, between the index finger and the thumb
             var spine = Spine(f, P(new ShapePoint(finger.U, finger.S)), finger);
+            if (!knuckles && spine.Count > 2) spine = new List<Vec2> { spine[0], spine[^1] };
             var digit = DigitOutline.Points(spine, Math.Max(0.5, finger.Width * (frontWidth + backWidth)));
             DigitOutline.Append(pts, digit, afterDigit: i > 0 && !thumb);
         }

@@ -76,6 +76,7 @@ public partial class MainWindow : Window
             row++;
         }
         Canvas.DragCompleted += (_, _) => Autosave();
+        Canvas.Notice += (_, message) => StatusText.Text = message;
         Canvas.FitError += (_, message) =>
         {
             StatusText.Text = message;
@@ -135,6 +136,7 @@ public partial class MainWindow : Window
         SelectionFields.Children.Clear();
         foreach (var v in _session.SelectedValues())
             SelectionFields.Children.Add(ValueRow(v, "0.0"));
+        DeletePointsButton.IsEnabled = _session.Selection.Any(Editing.EditorSession.Groupable);
         UpdateTitle();
     }
 
@@ -489,5 +491,11 @@ public partial class MainWindow : Window
     {
         if (!ConfirmDiscard()) e.Cancel = true;
         base.OnClosing(e);
+    }
+
+    private void DeletePoints_Click(object sender, RoutedEventArgs e)
+    {
+        Canvas.DeleteSelected();
+        Canvas.Focus();
     }
 }
