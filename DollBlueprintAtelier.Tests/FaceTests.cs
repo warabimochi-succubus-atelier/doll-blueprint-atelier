@@ -132,7 +132,8 @@ public class FaceTests
         var sheet = PartSheetBuilder.Build(New(), PartCatalog.Head);
         // Dashed jaw lines in both views
         Assert.Equal(2, sheet.Content.OfType<PathItem>().Count(p => p.Stroke is { Dash: { Count: 2 } d } && d[0] == 1.2 && d[1] == 0.6));
-        Assert.Equal(2, sheet.Content.OfType<PathItem>().Count(p => p.Stroke is { } st && st.Width == 0.2 && st.Color == Rgb.Gray(100)));
+        // The mouth in both views, and the nose: its mark in front and its tip in the side view
+        Assert.Equal(4, sheet.Content.OfType<PathItem>().Count(p => p.Stroke is { } st && st.Width == 0.2 && st.Color == Rgb.Gray(100)));
         Assert.Equal(2, sheet.Content.OfType<PathItem>().Count(p => p.Stroke == StrokeStyle.Cut));
     }
 
@@ -144,5 +145,45 @@ public class FaceTests
         var back = BlueprintJson.Deserialize(json.ToJsonString());
         Assert.NotNull(back.Face);
         Assert.Equal(2, back.Face!.JawFront.Count);
+    }
+}
+
+public class NoseTests
+{
+    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+
+    [Fact]
+    public void Nose_tip_is_the_profiles_most_forward_point_between_mouth_and_eyes()
+    {
+        var bp = New();
+        var tip = FaceGeometry.NoseTip(bp)!.Value;
+        Assert.InRange(tip.Y, FaceGeometry.Y(bp, bp.Face!.MouthT), EyeGeometry.CenterY(bp, bp.Eye!));
+        var profile = BlueprintGeometry.Sampled(bp, bp.Contours[PartCatalog.Head.SideFront], 96)
+            .Where(p => p.Y >= FaceGeometry.Y(bp, bp.Face.MouthT) && p.Y <= EyeGeometry.CenterY(bp, bp.Eye!));
+        Assert.Equal(profile.Max(p => p.X), tip.X, 9);
+        // The front view's mark ends on the center line at that height
+        var nose = FaceGeometry.NoseFront(bp)!.Value;
+        Assert.Equal(new Vec2(0, tip.Y), nose.P1);
+    }
+
+    [Fact]
+    public void Nose_mark_follows_the_profile()
+    {
+        var s = new EditorSession(New());
+        var bp = s.Blueprint;
+        double before = FaceGeometry.NoseTip(bp)!.Value.Y;
+        // Push forward the profile point just below the eyes: the tip moves to it
+        var c = bp.Contours[PartCatalog.Head.SideFront];
+        double eyeY = EyeGeometry.CenterY(bp, bp.Eye!), mouthY = FaceGeometry.Y(bp, bp.Face!.MouthT);
+        int i = Enumerable.Range(0, c.Points.Count).First(k =>
+        {
+            double y = BlueprintGeometry.PointY(bp, c.Points[k]);
+            return y > mouthY && y < eyeY;
+        });
+        c.Points[i].Offset += 6;
+        double after = FaceGeometry.NoseTip(bp)!.Value.Y;
+        Assert.InRange(after - BlueprintGeometry.PointY(bp, c.Points[i]), -1, 1);
+        Assert.Equal(after, FaceGeometry.NoseFront(bp)!.Value.P1.Y, 9);
+        _ = before;
     }
 }

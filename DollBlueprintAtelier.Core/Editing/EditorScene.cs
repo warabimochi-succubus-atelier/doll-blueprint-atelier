@@ -178,6 +178,14 @@ public sealed class EditorScene
         Items.Add(new PathItem(Path(FaceGeometry.JawSide(bp, face), SideShift), stroke));
         Items.Add(new PathItem(Path(new[] { FaceGeometry.MouthFront(bp, face) }, 0), mouth));
         Items.Add(new PathItem(Path(new[] { FaceGeometry.MouthSide(bp, face) }, SideShift), mouth));
+        // The nose tip from the side view's profile (D21), marked on the front view's center line, with a link between
+        if (FaceGeometry.NoseTip(bp) is { } tip && FaceGeometry.NoseFront(bp) is { } nose)
+        {
+            Items.Add(new PathItem(PathData.Line(W(new Vec2(1.5, tip.Y), 0), W(new Vec2(tip.X - 1.5, tip.Y), SideShift)),
+                new StrokeStyle(1, new Rgb(200, 185, 215), new[] { 2.0, 3.0 })));
+            Items.Add(new PathItem(Path(new[] { nose }, 0), mouth));
+            Items.Add(new PathItem(PathData.Circle(W(tip, SideShift), 1.0), new StrokeStyle(1.2, editable ? EyeColor : LockedColor)));
+        }
         if (!editable) return;
         for (int i = 0; i < face.JawFront.Count; i++)
             Handles.Add(new Handle(HandleKind.JawPoint, W(FaceGeometry.Point(bp, face.JawFront[i], ViewKind.Front), 0), Index: i, View: ViewKind.Front));
