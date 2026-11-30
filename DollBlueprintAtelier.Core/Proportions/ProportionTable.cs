@@ -196,6 +196,9 @@ public static class ProportionTable
     public static readonly (double U, double S) PalmWristLittle = (0.00, -0.62);
     public static readonly (double U, double S) PalmLittleEdge = (0.35, -0.98);
     public static readonly (double U, double S) PalmWeb = (0.44, 0.66);
+    /// <summary>Palm points added in D13: the heel of the hand (little-finger side) and the ball of the thumb.</summary>
+    public static readonly (double U, double S) PalmHypothenar = (0.15, -0.86);
+    public static readonly (double U, double S) PalmThenar = (0.13, 0.74);
 
     /// <summary>
     /// Fingers from the little finger to the thumb (D12): base (u, s), length (fraction of the hand's length), width

@@ -7,14 +7,15 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
-public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, FingerBase, FingerTip }
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, FingerBase, FingerKnuckle, FingerTip }
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
 /// −height), shared by both views; the side view is shifted right by <see cref="EditorScene.SideShift"/>.
 /// </summary>
+/// <param name="Sub">Finger knuckle and tip handles: the phalanx whose end the handle is (D13).</param>
 public sealed record Handle(HandleKind Kind, Vec2 Position, string? ContourId = null, int Index = -1,
-    LandmarkId Landmark = default, JointId Joint = default, ViewKind View = ViewKind.Front);
+    LandmarkId Landmark = default, JointId Joint = default, ViewKind View = ViewKind.Front, int Sub = -1);
 
 /// <summary>
 /// A draft to draw behind a view (SPEC 5.1): the straightened image fills <see cref="WorldRect"/> (world mm, y down),
@@ -191,9 +192,12 @@ public sealed class EditorScene
         for (int i = 0; i < bp.Palm.Fingers.Count; i++)
         {
             var fs = HandGeometry.Shape(f, bp.Palm.Fingers[i]);
-            Items.Add(new PathItem(PathData.Line(Map(fs.Base), Map(fs.Tip)), fingerLine));
+            for (int k = 1; k < fs.Points.Count; k++)
+                Items.Add(new PathItem(PathData.Line(Map(fs.Points[k - 1]), Map(fs.Points[k])), fingerLine));
             Handles.Add(new Handle(HandleKind.FingerBase, Map(fs.Base), Index: i, View: ViewKind.Side));
-            Handles.Add(new Handle(HandleKind.FingerTip, Map(fs.Tip), Index: i, View: ViewKind.Side));
+            for (int k = 1; k < fs.Points.Count; k++)
+                Handles.Add(new Handle(k == fs.Points.Count - 1 ? HandleKind.FingerTip : HandleKind.FingerKnuckle,
+                    Map(fs.Points[k]), Index: i, View: ViewKind.Side, Sub: k - 1));
         }
     }
 
