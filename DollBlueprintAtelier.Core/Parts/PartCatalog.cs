@@ -15,6 +15,9 @@ namespace DollBlueprintAtelier.Parts;
 /// </param>
 /// <param name="ExtraJoints">Joints drawn on the part besides its ends (shoulders on the chest, hips on the hips).</param>
 /// <param name="CutNote">How the ends are cut, printed on the template.</param>
+/// <param name="PalmSide">
+/// The side view is the hand outline (SPEC 11.1 D15), not a pair of contours: the part has front contours only.
+/// </param>
 public sealed record PartDefinition(
     string Id,
     string Name,
@@ -25,17 +28,29 @@ public sealed record PartDefinition(
     bool Paired,
     string CutNote,
     bool Symmetric = false,
-    IReadOnlyList<JointId>? ExtraJoints = null)
+    IReadOnlyList<JointId>? ExtraJoints = null,
+    bool PalmSide = false)
 {
     public string FrontOuter => $"{Id}.front.outer";
     public string FrontInner => $"{Id}.front.inner";
     public string SideFront => $"{Id}.side.front";
     public string SideBack => $"{Id}.side.back";
 
-    /// <summary>The part's contours; a symmetric part has no inner front contour (it is the mirror of the outer one).</summary>
-    public IEnumerable<string> ContourIds => Symmetric
-        ? new[] { FrontOuter, SideFront, SideBack }
-        : new[] { FrontOuter, FrontInner, SideFront, SideBack };
+    /// <summary>
+    /// The part's contours; a symmetric part has no inner front contour (it is the mirror of the outer one), and the
+    /// hand has no side contours (its side view is the hand outline).
+    /// </summary>
+    public IEnumerable<string> ContourIds
+    {
+        get
+        {
+            yield return FrontOuter;
+            if (!Symmetric) yield return FrontInner;
+            if (PalmSide) yield break;
+            yield return SideFront;
+            yield return SideBack;
+        }
+    }
 
     /// <summary>Joints at the part's ends (one for a part ending at a reference line).</summary>
     public IEnumerable<JointId> Joints => new[] { BottomJoint, TopJoint }.Where(j => j is not null).Select(j => j!.Value);
@@ -120,7 +135,8 @@ public static class PartCatalog
         Bottom: LandmarkId.Fingertip, Top: LandmarkId.Wrist,
         BottomJoint: null, TopJoint: JointId.Wrist,
         Paired: true,
-        CutNote: "上端は手首関節の中心、下端は指先です（手のひらを体に向けた向き）。");
+        CutNote: "上端は手首関節の中心、下端は指先です（手のひらを体に向けた向き）。",
+        PalmSide: true);
 
     /// <summary>Thigh: hip joint center to knee joint center (SPEC 11.1 D4).</summary>
     public static readonly PartDefinition Thigh = new(

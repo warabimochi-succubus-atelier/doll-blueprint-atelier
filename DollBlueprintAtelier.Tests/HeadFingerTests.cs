@@ -77,42 +77,39 @@ public class FingerTests
     /// </summary>
     public const int HandPointCount = 6 + 4 * 11 + 9 - 3;
 
-    private static List<Vec2> Samples(Blueprint bp, HandFrame f) =>
-        HandGeometry.Outline(bp, f).SelectMany(b => Enumerable.Range(0, 33).Select(i => b.At(i / 32.0))).ToList();
-
     [Fact]
     public void Hand_is_one_outline_of_points_with_five_fingers()
     {
         var bp = New();
         var f = HandGeometry.Frame(bp)!;
         Assert.Equal(HandPointCount, bp.Palm.Points.Count);
-        var loop = HandGeometry.Outline(bp, f);
+        var loop = HandGeometry.SideLoop(bp)!;
         for (int i = 1; i < loop.Count; i++) Assert.Equal(loop[i - 1].P1, loop[i].P0);
         Assert.Equal(loop[^1].P1, loop[0].P0);
         // Five fingertips: the outline goes down to a tip and back up five times below the palm
-        var pts = HandGeometry.OutlinePoints(bp, f);
+        var pts = HandGeometry.SidePoints(bp, f);
         double palmLine = f.WristY - 0.62 * f.Length;
         int tips = 0;
         for (int i = 1; i < pts.Count - 1; i++)
             if (pts[i].Y < palmLine && pts[i].Y < pts[i - 1].Y && pts[i].Y < pts[i + 1].Y) tips++;
         Assert.Equal(4, tips); // the thumb's tip is beside the palm, above that line
-        // The thumb sticks out past the side view's width on the thumb side
-        Assert.Contains(bp.Palm.Points, p => p.S > 1);
+        // The thumb sticks out on the thumb side (front)
+        Assert.True(bp.Palm.Points.Max(p => p.X) > 8);
     }
 
     [Fact]
     public void Dragging_a_hand_point_moves_only_that_point()
     {
         var s = new EditorSession(New());
-        var before = s.Blueprint.Palm.Points.Select(p => (p.U, p.S)).ToList();
+        var before = s.Blueprint.Palm.Points.Select(p => (p.U, p.X)).ToList();
         var h = s.Scene.Handles.First(x => x.Kind == HandleKind.PalmPoint && x.Index == 20);
         s.BeginDrag(h);
         s.DragTo(h.Position + new Vec2(2, 0));
-        var after = s.Blueprint.Palm.Points.Select(p => (p.U, p.S)).ToList();
+        var after = s.Blueprint.Palm.Points.Select(p => (p.U, p.X)).ToList();
         Assert.Equal(before.Count - 1, before.Zip(after).Count(x => x.First == x.Second));
-        Assert.True(after[20].S > before[20].S);
+        Assert.Equal(before[20].X + 2, after[20].X, 6);
         s.Select(h);
-        Assert.Contains(s.SelectedValues(), v => v.Label.StartsWith("幅の割合"));
+        Assert.Contains(s.SelectedValues(), v => v.Label.StartsWith("手首関節の中心から"));
     }
 
     [Fact]
@@ -140,7 +137,7 @@ public class FingerTests
         Assert.False(back.Palm.HasLegacy);
         Assert.DoesNotContain("\"fingers\"", BlueprintJson.Serialize(back));
         // The bent middle finger is kept: its points differ from the straight default
-        Assert.NotEqual(New().Palm.Points.Select(p => (p.U, p.S)), back.Palm.Points.Select(p => (p.U, p.S)));
+        Assert.NotEqual(New().Palm.Points.Select(p => (p.U, p.X)), back.Palm.Points.Select(p => (p.U, p.X)));
     }
 
     [Fact]
@@ -224,5 +221,122 @@ public class PartLockTests
         s.SetPartEditable("upperarm", true);
         Assert.Contains(s.Scene.Handles, h => h.ContourId?.StartsWith("upperarm.") == true);
         Assert.True(s.Scene.Items.OfType<PathItem>().Count() >= outlinesBefore - 5);
+    }
+}
+
+public class PalmSideTests
+{
+    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+
+    [Fact]
+    public void D14_file_with_side_contours_and_fraction_points_converts_to_mm()
+    {
+        // As saved in D14: hand side contours, points as fractions (u, s) of their width
+        var bp = New();
+        var json = JsonNode.Parse(BlueprintJson.Serialize(bp))!.AsObject();
+        var contours = json["contours"]!.AsObject();
+        double front = 0.024 * bp.Params.TotalHeight, back = 0.020 * bp.Params.TotalHeight; // the table's widest
+        JsonObject Contour(string side, int sign, double[] ratios)
+        {
+            var pts = new JsonArray();
+            double[] ts = { 0, 0.3, 0.6, 0.85, 1 };
+            for (int i = 0; i < ts.Length; i++)
+                pts.Add(new JsonObject { ["from"] = "fingertip", ["to"] = "wrist", ["t"] = ts[i], ["offset"] = ratios[i] * bp.Params.TotalHeight });
+            return new JsonObject { ["view"] = "side", ["side"] = side, ["axisFrom"] = "wrist", ["axisTo"] = "wrist", ["points"] = pts };
+        }
+        contours["hand.side.front"] = Contour("positive", 1, new[] { 0.010, 0.020, 0.024, 0.020, 0.012 });
+        contours["hand.side.back"] = Contour("negative", -1, new[] { 0.010, 0.019, 0.020, 0.016, 0.011 });
+        json["palm"] = new JsonObject
+        {
+            ["points"] = new JsonArray(new JsonObject { ["u"] = 0, ["s"] = -0.5 }, new JsonObject { ["u"] = 0.5, ["s"] = 1.0 },
+                new JsonObject { ["u"] = 1, ["s"] = 0 }, new JsonObject { ["u"] = 0, ["s"] = 0.5 }),
+        };
+        var back2 = BlueprintJson.Deserialize(json.ToJsonString());
+        Assert.False(back2.Contours.ContainsKey("hand.side.front"));
+        Assert.False(back2.Contours.ContainsKey("hand.side.back"));
+        var p = back2.Palm.Points;
+        Assert.Equal(4, p.Count);
+        Assert.All(p, x => Assert.Null(x.S));
+        Assert.Equal(front, p[1].X, 0);
+        Assert.Equal(-0.5 * back, p[0].X, 0);
+        Assert.DoesNotContain("\"s\":", JsonNode.Parse(BlueprintJson.Serialize(back2))!["palm"]!.ToJsonString());
+    }
+}
+
+public class MultiSelectTests
+{
+    private static EditorSession NewSession() => new(BlueprintGenerator.Create("1/4", 6.5));
+
+    [Fact]
+    public void Ctrl_click_adds_outline_points_and_dragging_one_moves_them_all()
+    {
+        var s = NewSession();
+        var pts = s.Scene.Handles.Where(h => h.Kind == HandleKind.PalmPoint && h.Index is >= 10 and <= 14).ToList();
+        s.Select(pts[0]);
+        foreach (var h in pts.Skip(1)) s.ToggleSelect(h);
+        Assert.Equal(5, s.Selection.Count);
+        Assert.StartsWith("5 点を選択中", s.SelectedTitle());
+        Assert.Empty(s.SelectedValues());
+        var before = s.Blueprint.Palm.Points.Select(p => (p.U, p.X)).ToList();
+        s.BeginDrag(pts[2]);
+        s.DragTo(pts[2].Position + new Vec2(3, 0));
+        s.EndDrag();
+        var after = s.Blueprint.Palm.Points;
+        for (int i = 0; i < after.Count; i++)
+        {
+            if (i is >= 10 and <= 14) Assert.Equal(before[i].X + 3, after[i].X, 6);
+            else Assert.Equal(before[i], (after[i].U, after[i].X));
+        }
+        Assert.Equal(5, s.Selection.Count);
+        // One undo step for the whole move
+        s.Undo();
+        Assert.Equal(before, s.Blueprint.Palm.Points.Select(p => (p.U, p.X)));
+    }
+
+    [Fact]
+    public void Toggling_again_takes_a_point_out()
+    {
+        var s = NewSession();
+        var a = s.Scene.Handles.First(h => h.Kind == HandleKind.ControlPoint);
+        var b = s.Scene.Handles.Where(h => h.Kind == HandleKind.ControlPoint).Skip(1).First();
+        s.Select(a);
+        s.ToggleSelect(b);
+        Assert.Equal(2, s.Selection.Count);
+        s.ToggleSelect(a);
+        Assert.Single(s.Selection);
+        Assert.True(s.IsSelected(b));
+    }
+
+    [Fact]
+    public void Box_select_takes_outline_points_only()
+    {
+        var s = NewSession();
+        // A box around the whole editor picks up no reference lines, joints or gauge heights
+        var bounds = s.Scene.Bounds;
+        s.SelectInRect(new RectMm(bounds.X - 1000, bounds.Y - 1000, bounds.Width + 2000, bounds.Height + 2000), add: false);
+        Assert.NotEmpty(s.Selection);
+        Assert.All(s.Selection, h => Assert.True(EditorSession.Groupable(h)));
+        Assert.Equal(s.Scene.Handles.Count(EditorSession.Groupable), s.Selection.Count);
+        // Clicking a single point (no Ctrl) selects it alone
+        var one = s.Scene.Handles.First(h => h.Kind == HandleKind.Landmark);
+        s.Select(one);
+        Assert.Single(s.Selection);
+    }
+
+    [Fact]
+    public void Group_move_of_a_whole_contour_upward_is_not_held_back_by_point_order()
+    {
+        var s = NewSession();
+        var bp = s.Blueprint;
+        var id = PartCatalog.Thigh.SideFront;
+        var handles = s.Scene.Handles.Where(h => h.Kind == HandleKind.ControlPoint && h.ContourId == id).ToList();
+        var ys = bp.Contours[id].Points.Select(p => BlueprintGeometry.PointY(bp, p)).ToList();
+        s.Select(handles[1]);
+        foreach (var h in handles.Skip(2).Take(handles.Count - 3)) s.ToggleSelect(h); // the interior points
+        s.BeginDrag(handles[1]);
+        s.DragTo(handles[1].Position + new Vec2(0, -1)); // 1 mm up
+        s.EndDrag();
+        var after = bp.Contours[id].Points.Select(p => BlueprintGeometry.PointY(bp, p)).ToList();
+        for (int i = 1; i < ys.Count - 1; i++) Assert.Equal(ys[i] + 1, after[i], 6);
     }
 }

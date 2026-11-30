@@ -69,11 +69,43 @@ public static class BlueprintGenerator
         Sp(ProportionTable.PalmWeb), Sp(ProportionTable.PalmThenar), Sp(ProportionTable.PalmWristThumb),
     };
 
-    /// <summary>Default hand outline with five fingers (D14), sized to the design's hand.</summary>
-    public static PalmShape DefaultPalm(Blueprint bp) => new()
+    /// <summary>
+    /// The hand's width in the side view (front, back from the wrist joint center, mm) by the proportion table: what
+    /// the default palm points' fractions stand for.
+    /// </summary>
+    private static (double Front, double Back) DefaultHandWidths(Blueprint bp)
     {
-        Points = HandGeometry.Frame(bp) is { } f ? HandGeometry.FromFingers(f, DefaultPalmPoints(), DefaultFingers()) : new(),
-    };
+        var rows = ProportionTable.Contours["hand"];
+        double total = bp.Params.TotalHeight;
+        return (rows.Max(r => r.SideFront) * total, rows.Max(r => r.SideBack) * total);
+    }
+
+    /// <summary>Default hand outline with five fingers (D14), sized to the design's hand.</summary>
+    public static PalmShape DefaultPalm(Blueprint bp)
+    {
+        var (front, back) = DefaultHandWidths(bp);
+        return new PalmShape
+        {
+            Points = HandGeometry.Frame(bp) is { } f ? HandGeometry.FromFingers(f, front, back, DefaultPalmPoints(), DefaultFingers()) : new(),
+        };
+    }
+
+    /// <summary>
+    /// The hand's width as files before D15 had it: the widest front and back of the side view's two hand contours,
+    /// from the wrist joint center. Falls back to the default widths.
+    /// </summary>
+    private static (double Front, double Back) LegacyHandWidths(Blueprint bp)
+    {
+        var hand = PartCatalog.Hand;
+        if (bp.Contours.TryGetValue(hand.SideFront, out var sf) && bp.Contours.TryGetValue(hand.SideBack, out var sb) &&
+            sf.Points.Count >= 2 && sb.Points.Count >= 2 && bp.Joints.ContainsKey(hand.AxisJoint))
+        {
+            double z = BlueprintGeometry.JointCenter(bp, hand.AxisJoint, ViewKind.Side).X;
+            return (Math.Max(0.1, BlueprintGeometry.Sampled(bp, sf).Max(p => p.X - z)),
+                Math.Max(0.1, BlueprintGeometry.Sampled(bp, sb).Max(p => z - p.X)));
+        }
+        return DefaultHandWidths(bp);
+    }
 
     /// <summary>Default curved sole (D9) and sole outline with five toes (D14), sized to the design's foot.</summary>
     public static FootSole DefaultFootSole(Blueprint bp) => new()
@@ -104,15 +136,16 @@ public static class BlueprintGenerator
         return pts;
     }
 
-    /// <summary>Turns a hand saved as palm points and fingers (D12, D13) into outline points (D14).</summary>
-    private static List<ShapePoint> HandFromLegacy(Blueprint bp, PalmShape palm)
+    /// <summary>Turns a hand saved as palm points and fingers (D12, D13) into outline points (D14, D15).</summary>
+    private static List<HandPoint> HandFromLegacy(Blueprint bp, PalmShape palm)
     {
         if (HandGeometry.Frame(bp) is not { } f) return new();
+        var (front, back) = LegacyHandWidths(bp);
         var d = DefaultPalmPoints();
         var points = new[] { palm.WristLittle ?? d[0], palm.Hypothenar ?? d[1], palm.LittleEdge ?? d[2], palm.Web ?? d[3], palm.Thenar ?? d[4], palm.WristThumb ?? d[5] };
-        if (palm.Fingers is not { Count: 5 } fingers) return HandGeometry.FromFingers(f, d, DefaultFingers());
+        if (palm.Fingers is not { Count: 5 } fingers) return DefaultPalm(bp).Points;
         foreach (var finger in fingers) finger.Migrate();
-        return HandGeometry.FromFingers(f, points, fingers);
+        return HandGeometry.FromFingers(f, front, back, points, fingers);
     }
 
     /// <summary>
@@ -165,6 +198,20 @@ public static class BlueprintGenerator
             bp.Palm.ClearLegacy();
             added = true;
         }
+        // Files saved in D14 have the across positions as fractions of the old side view hand's width: into mm (D15)
+        if (bp.Palm.Points.Any(p => p.S is not null))
+        {
+            var (front, back) = LegacyHandWidths(bp);
+            foreach (var p in bp.Palm.Points)
+            {
+                if (p.S is { } s) p.X = s >= 0 ? s * front : s * back;
+                p.S = null;
+            }
+            added = true;
+        }
+        // The hand's side view is its outline now (D15): the old side contours go, once the conversions above used them
+        var hand = PartCatalog.Hand;
+        if (bp.Contours.Remove(hand.SideFront) | bp.Contours.Remove(hand.SideBack)) added = true;
         return added;
     }
 
@@ -182,15 +229,19 @@ public static class BlueprintGenerator
         var c = new Dictionary<string, Contour>
         {
             [part.FrontOuter] = NewContour(ViewKind.Front, ContourSide.Positive, part),
-            [part.SideFront] = NewContour(ViewKind.Side, ContourSide.Positive, part),
-            [part.SideBack] = NewContour(ViewKind.Side, ContourSide.Negative, part),
         };
+        if (!part.PalmSide)
+        {
+            c[part.SideFront] = NewContour(ViewKind.Side, ContourSide.Positive, part);
+            c[part.SideBack] = NewContour(ViewKind.Side, ContourSide.Negative, part);
+        }
         // A symmetric part has no inner front contour: it is the mirror of the outer one
         if (!part.Symmetric) c[part.FrontInner] = NewContour(ViewKind.Front, ContourSide.Negative, part);
         foreach (var row in rows)
         {
             Add(part.FrontOuter, row.T, row.FrontOuter);
             if (!part.Symmetric) Add(part.FrontInner, row.T, row.FrontInner);
+            if (part.PalmSide) continue;
             Add(part.SideFront, row.T, row.SideFront);
             Add(part.SideBack, row.T, row.SideBack);
         }

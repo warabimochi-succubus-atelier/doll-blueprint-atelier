@@ -45,7 +45,6 @@ public static class PartSheetBuilder
         DrawView(items, bp, part, ViewKind.Front, MapFront);
         DrawView(items, bp, part, ViewKind.Side, MapSide);
         if (part == PartCatalog.Foot) DrawSoleView(items, bp, sideShift);
-        if (part == PartCatalog.Hand) DrawPalmView(items, bp, sideShift + sideBox.Right);
 
         // Section heights (gauge positions)
         foreach (var s in bp.Sections.Where(s => s.Part == part.Id))
@@ -82,8 +81,8 @@ public static class PartSheetBuilder
         notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
         if (part == PartCatalog.Foot)
             notes.Add("足裏の形（側面図の下）は、長さを側面図、幅を正面図の一番広いところに合わせています。");
-        if (part == PartCatalog.Hand)
-            notes.Add("手のひらの形（側面図の右）は、長さを手首〜指先、幅を側面図の手の一番広いところに合わせています。");
+        if (part.PalmSide)
+            notes.Add("側面図は手のひらの形です（手のひらを体に向けた向きなので、側面から手のひらが見えます）。切り取って粘土の手のひらに当ててください。");
 
         return new SheetSpec
         {
@@ -96,7 +95,12 @@ public static class PartSheetBuilder
 
     private static void DrawView(List<DrawItem> items, Blueprint bp, PartDefinition part, ViewKind view, Func<Vec2, Vec2> map)
     {
-        if (BlueprintGeometry.Sides(bp, part, view) is not { } sides) return;
+        // The hand's side view has no pair of sides: it is the hand outline (D15)
+        var sides = BlueprintGeometry.Sides(bp, part, view);
+        IReadOnlyList<CubicBezier>? sole = part == PartCatalog.Foot && view == ViewKind.Side && FootGeometry.Frame(bp) is { } frame
+            ? FootGeometry.ProfileCurve(bp, frame)
+            : null;
+        if (BlueprintGeometry.OutlineLoop(bp, part, view, sole) is not { } loop) return;
 
         // Joint circles (behind the outline) with their diameter
         foreach (var jid in part.Joints)
@@ -123,10 +127,6 @@ public static class PartSheetBuilder
         }
 
         // Closed cut outline. The foot's side view closes along the curved sole instead of a straight line (D9).
-        IReadOnlyList<CubicBezier>? sole = part == PartCatalog.Foot && view == ViewKind.Side && FootGeometry.Frame(bp) is { } frame
-            ? FootGeometry.ProfileCurve(bp, frame)
-            : null;
-        var loop = BlueprintGeometry.OutlineLoop(bp, part, view, sole)!;
         var outline = new PathData().AppendBeziers(loop.Select(b => MapBezier(b, map)), continueFigure: false).Close();
         items.Add(new PathItem(outline, StrokeStyle.Cut));
 
@@ -152,8 +152,18 @@ public static class PartSheetBuilder
         }
 
         // Which side is which
-        var mid = Sample(sides.Pos);
-        var midNeg = Sample(sides.Neg);
+        if (sides is null)
+        {
+            // The hand outline: front (thumb side) to the right of its widest point, back to the left
+            var all = Sample(loop);
+            var r = all.MaxBy(p => p.X);
+            var l = all.MinBy(p => p.X);
+            items.Add(new TextItem(map(r) + new Vec2(2, 1), "前（親指側）", 2.6, TextAnchor.Start, Rgb.Gray(70)));
+            items.Add(new TextItem(map(l) + new Vec2(-2, 1), "後", 2.6, TextAnchor.End, Rgb.Gray(70)));
+            return;
+        }
+        var mid = Sample(sides.Value.Pos);
+        var midNeg = Sample(sides.Value.Neg);
         if (mid.Count > 0 && midNeg.Count > 0)
         {
             // At the height farthest from every section line, so the labels do not run into "断面…"
@@ -201,34 +211,6 @@ public static class PartSheetBuilder
             $"長さ {F(f.Length)} mm（側面図）× 幅 {F(f.OuterWidth + f.InnerWidth)} mm（正面図）", 2.2, TextAnchor.Start, Rgb.Gray(80)));
     }
 
-    /// <summary>Gap between the side view and the palm shape on the sheet, mm.</summary>
-    public const double PalmViewGapMm = 16;
-
-    /// <summary>
-    /// The palm shape (SPEC 6.3, D11) right of the side view, wrist and fingertips at the same heights, thumb side to
-    /// the right. A cut line: cut it from card and hold it against the clay palm.
-    /// </summary>
-    private static void DrawPalmView(List<DrawItem> items, Blueprint bp, double sideRight)
-    {
-        if (HandGeometry.Frame(bp) is not { } f || bp.Palm.IsEmpty) return;
-        double centerX = sideRight + PalmViewGapMm + f.BackWidth;
-        Vec2 Map(Vec2 q) => new(centerX + q.X, -q.Y);
-
-        var link = new StrokeStyle(0.15, Rgb.Gray(150), new[] { 0.8, 1.2 });
-        foreach (double y in new[] { f.WristY, f.TipY })
-            items.Add(new PathItem(PathData.Line(sideRight + 1, -y, centerX - f.BackWidth - 1, -y), link));
-
-        var curve = HandGeometry.Outline(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
-        items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), StrokeStyle.Cut));
-        items.Add(new PathItem(PathData.Line(Map(new Vec2(0, f.WristY + OverrunMm)), Map(new Vec2(0, f.TipY - OverrunMm))), StrokeStyle.CenterLine));
-
-        var gray = Rgb.Gray(70);
-        items.Add(new TextItem(Map(new Vec2(0, f.WristY + OverrunMm + 2)), "手のひら", 3.0, TextAnchor.Middle, Bold: true));
-        items.Add(new TextItem(Map(new Vec2(f.FrontWidth + 4, f.WristY - f.Length * 0.12)), "親指側", 2.4, TextAnchor.Start, gray));
-        items.Add(new TextItem(Map(new Vec2(-f.BackWidth, f.TipY - OverrunMm - 4)),
-            $"長さ {F(f.Length)} mm × 幅 {F(f.FrontWidth + f.BackWidth)} mm（側面図の手）", 2.2, TextAnchor.Start, Rgb.Gray(80)));
-    }
-
     /// <summary>A point on the middle half of a sampled contour whose height is farthest from <paramref name="avoidYs"/>.</summary>
     private static Vec2 LabelPoint(IReadOnlyList<Vec2> samples, IReadOnlyList<double> avoidYs)
     {
@@ -248,11 +230,7 @@ public static class PartSheetBuilder
     public static RectMm ViewBounds(Blueprint bp, PartDefinition part, ViewKind view)
     {
         var pts = new List<Vec2>();
-        if (BlueprintGeometry.Sides(bp, part, view) is { } sides)
-        {
-            pts.AddRange(Sample(sides.Pos));
-            pts.AddRange(Sample(sides.Neg));
-        }
+        if (BlueprintGeometry.OutlineLoop(bp, part, view) is { } loop) pts.AddRange(Sample(loop));
         foreach (var jid in part.Joints)
         {
             var c = BlueprintGeometry.JointCenter(bp, jid, view);

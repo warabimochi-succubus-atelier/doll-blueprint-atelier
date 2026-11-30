@@ -122,6 +122,8 @@
                 </WrapPanel>
                 <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,4,0,0">
                     左ドラッグ：点・基準線・関節を動かす<LineBreak />
+                    何もないところから左ドラッグ：囲んだ点をまとめて選ぶ<LineBreak />
+                    Ctrl／Shift＋クリック：点を選択に足す・はずす<LineBreak />
                     2 本指スワイプ／ホイール：表示を移動<LineBreak />
                     ピンチ／Ctrl＋ホイール：拡大・縮小<LineBreak />
                     右（中）ドラッグ：表示を移動<LineBreak />
