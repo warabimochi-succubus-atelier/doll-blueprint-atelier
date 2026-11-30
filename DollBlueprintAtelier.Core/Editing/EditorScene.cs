@@ -167,23 +167,31 @@ public sealed class EditorScene
     private void AddEyes(Blueprint bp, EyeGuide eye)
     {
         bool editable = Editable(PartCatalog.Head);
-        var color = editable ? EyeColor : LockedColor;
-        var stroke = new StrokeStyle(editable ? 1.4 : 1.1, color);
-        var iris = editable ? new Rgb(165, 185, 215) : Rgb.Gray(225);
-        var pupil = editable ? new Rgb(45, 45, 60) : Rgb.Gray(180);
+        var ink = editable ? new Rgb(55, 40, 70) : LockedColor;
         Vec2 W(Vec2 p, double shift) => new(p.X + shift, -p.Y);
 
-        void Draw(EyePicture pic, double shift)
+        void Draw(IEnumerable<EyeShape> shapes, double shift)
         {
-            Items.Add(new PathItem(new PathData().AppendBeziers(pic.Outline.Select(b =>
-                new CubicBezier(W(b.P0, shift), W(b.C1, shift), W(b.C2, shift), W(b.P1, shift))), false).Close(), stroke, Rgb.White));
-            Items.Add(new PathItem(PathData.Ellipse(W(pic.IrisCenter, shift), pic.IrisRx, pic.IrisRy), new StrokeStyle(1, color), iris));
-            Items.Add(new PathItem(PathData.Ellipse(W(pic.IrisCenter, shift), pic.PupilRx, pic.PupilRy), null, pupil));
+            foreach (var s in shapes)
+            {
+                var path = new PathData().AppendBeziers(s.Path.Select(b =>
+                    new CubicBezier(W(b.P0, shift), W(b.C1, shift), W(b.C2, shift), W(b.P1, shift))), false);
+                if (s.Closed) path.Close();
+                Items.Add(s.Part switch
+                {
+                    EyePart.White => new PathItem(path, null, Rgb.White),
+                    EyePart.Iris => new PathItem(path, new StrokeStyle(1, ink), editable ? new Rgb(140, 110, 190) : Rgb.Gray(225)),
+                    EyePart.Pupil => new PathItem(path, null, editable ? new Rgb(60, 35, 90) : Rgb.Gray(185)),
+                    EyePart.Highlight => new PathItem(path, null, Rgb.White),
+                    EyePart.Lash => new PathItem(path, null, ink),
+                    _ => new PathItem(path, new StrokeStyle(1.3, ink)),
+                });
+            }
         }
 
         var front = EyeGeometry.Center(bp, eye, ViewKind.Front);
-        Draw(EyeGeometry.Front(front, eye.Width), 0);
-        Draw(EyeGeometry.Front(new Vec2(-front.X, front.Y), eye.Width), 0);
+        Draw(EyeGeometry.Front(front, eye.Width, 1), 0);
+        Draw(EyeGeometry.Front(new Vec2(-front.X, front.Y), eye.Width, -1), 0);
         var side = EyeGeometry.Center(bp, eye, ViewKind.Side);
         Draw(EyeGeometry.Side(side, eye.Width), SideShift);
         if (!editable) return;
