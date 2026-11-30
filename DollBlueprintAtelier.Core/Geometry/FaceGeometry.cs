@@ -76,6 +76,35 @@ public static class FaceGeometry
     }
 
     /// <summary>
+    /// The nose tip as the side view's profile has it (SPEC 6.3, D21): the profile's most forward point between the
+    /// mouth and the eyes, in side view space (z, y). Nothing is stored; it follows the profile's points. Null when the
+    /// head's profile is missing.
+    /// </summary>
+    public static Vec2? NoseTip(Blueprint bp)
+    {
+        if (!bp.Contours.TryGetValue(PartCatalog.Head.SideFront, out var c) || c.Points.Count < 2) return null;
+        double span = bp.Y(LandmarkId.Crown) - bp.Y(LandmarkId.Chin);
+        double lo = bp.Face is { } f ? Y(bp, f.MouthT) : bp.Y(LandmarkId.Chin) + 0.2 * span;
+        double hi = bp.Eye is { } e ? EyeGeometry.CenterY(bp, e) : bp.Y(LandmarkId.Chin) + 0.45 * span;
+        if (hi <= lo) (lo, hi) = (hi, lo);
+        var pts = BlueprintGeometry.Sampled(bp, c, 96).Where(p => p.Y >= lo && p.Y <= hi).ToList();
+        return pts.Count == 0 ? null : pts.MaxBy(p => p.X);
+    }
+
+    /// <summary>
+    /// The nose in the front view (D21): a small mark on the center line at the nose tip's height, its lower end at
+    /// the tip, slanting up toward the doll's left a little like a drawn nose.
+    /// </summary>
+    public static CubicBezier? NoseFront(Blueprint bp)
+    {
+        if (NoseTip(bp) is not { } tip) return null;
+        double s = Math.Max(0.8, (bp.Y(LandmarkId.Crown) - bp.Y(LandmarkId.Chin)) * 0.03);
+        var a = new Vec2(0.35 * s, tip.Y + s);
+        var b = new Vec2(0, tip.Y);
+        return new CubicBezier(a, Vec2.Lerp(a, b, 1 / 3.0) + new Vec2(-0.1 * s, 0), Vec2.Lerp(a, b, 2 / 3.0), b);
+    }
+
+    /// <summary>
     /// Default guides (D20): the jaw from the cheek (on the head's front outline) to the chin line, back to under the
     /// ear in the side view; the mouth a little above the chin, on the face's front.
     /// </summary>

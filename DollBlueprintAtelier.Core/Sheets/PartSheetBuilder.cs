@@ -82,7 +82,7 @@ public static class PartSheetBuilder
         string axis = part.BottomJoint is null ? "関節の中心を通る鉛直線" : "関節の中心を結ぶ軸";
         notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
         if (part == PartCatalog.Head && (bp.Eye is not null || bp.Face is not null))
-            notes.Add("細い線の目・あごの線（点線）・口は当たりです（切り取り線ではありません）。目の穴や顔の位置の目安にしてください。");
+            notes.Add("細い線の目・あごの線（点線）・鼻・口は当たりです（切り取り線ではありません）。正面の鼻は側面図の鼻の頂点（小さな丸）の高さです。");
         if (part == PartCatalog.Foot)
             notes.Add("足裏の形（側面図の下）は、長さを側面図、幅を正面図の一番広いところに合わせています。");
         if (part.PalmSide)
@@ -223,6 +223,12 @@ public static class PartSheetBuilder
         items.Add(new PathItem(Path(FaceGeometry.JawSide(bp, face), mapSide), jaw));
         items.Add(new PathItem(Path(new[] { FaceGeometry.MouthFront(bp, face) }, mapFront), mouth));
         items.Add(new PathItem(Path(new[] { FaceGeometry.MouthSide(bp, face) }, mapSide), mouth));
+        // The nose tip (D21): from the side view's profile, marked on the front view's center line
+        if (FaceGeometry.NoseTip(bp) is { } tip && FaceGeometry.NoseFront(bp) is { } nose)
+        {
+            items.Add(new PathItem(Path(new[] { nose }, mapFront), mouth));
+            items.Add(new PathItem(PathData.Circle(mapSide(tip), 0.5), mouth));
+        }
     }
 
     /// <summary>Gap between the side view's sole line and the sole view on the sheet, mm.</summary>
