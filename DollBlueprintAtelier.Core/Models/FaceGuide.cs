@@ -58,3 +58,19 @@ public sealed class EarGuide
     /// <summary>Height of the ear (top to lobe), mm.</summary>
     public double Height { get; set; }
 }
+
+/// <summary>
+/// The eyebrow guide (SPEC 6.3, 11.1 D23): placed in the front view (the doll's left one edited, the other mirrored);
+/// the side view shows it above the eye at the same height. Not a cut line; printed as a thin guide.
+/// </summary>
+public sealed class BrowGuide
+{
+    /// <summary>Height of the eyebrow's middle: 0 = the chin line, 1 = the crown.</summary>
+    public double T { get; set; }
+    /// <summary>Front view: the eyebrow's middle from the body's center line, mm.</summary>
+    public double X { get; set; }
+    /// <summary>Length of the eyebrow (inner end to tail), mm.</summary>
+    public double Width { get; set; }
+    /// <summary>How much higher the tail is than the inner end, mm (lower is negative).</summary>
+    public double Tilt { get; set; }
+}

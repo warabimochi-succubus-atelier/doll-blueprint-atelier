@@ -443,6 +443,17 @@ public sealed class EditorSession
                     p.X = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
                 break;
             }
+            case HandleKind.BrowCenter when bp.Brow is { } brow:
+                brow.T = FaceGeometry.T(bp, y);
+                brow.X = Math.Max(0, world.X);
+                break;
+            case HandleKind.BrowTail when bp.Brow is { } brow:
+            {
+                var c = BrowGeometry.Center(bp, brow);
+                brow.Width = Math.Clamp(2 * (world.X - c.X), 1, bp.Params.TotalHeight * 0.2);
+                brow.Tilt = Math.Clamp(2 * (y - c.Y), -brow.Width, brow.Width);
+                break;
+            }
             case HandleKind.EarCenter when bp.Ear is { } ear:
                 ear.T = FaceGeometry.T(bp, y);
                 ear.Z = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
@@ -577,6 +588,14 @@ public sealed class EditorSession
                         : Value("首関節の中心から前へ", "mm", () => p.X, v => p.X = v));
                 return values;
             }
+            case HandleKind.BrowCenter or HandleKind.BrowTail when bp.Brow is { } brow:
+                return new[]
+                {
+                    Value("高さ（あご 0〜頭頂 100）", "%", () => brow.T * 100, v => brow.T = Math.Clamp(v / 100, FaceGeometry.MinT, 1)),
+                    Value("中心線から眉の真ん中まで", "mm", () => brow.X, v => brow.X = Math.Max(0, v)),
+                    Value("眉の長さ（眉頭〜眉じり）", "mm", () => brow.Width, v => brow.Width = Math.Clamp(v, 1, bp.Params.TotalHeight * 0.2)),
+                    Value("眉じりの上がり（下がりは −）", "mm", () => brow.Tilt, v => brow.Tilt = v),
+                };
             case HandleKind.EarCenter or HandleKind.EarSize when bp.Ear is { } ear:
                 return new[]
                 {
@@ -668,6 +687,8 @@ public sealed class EditorSession
             HandleKind.JawPoint => h.View == ViewKind.Front
                 ? (h.Index == Blueprint.Face!.JawFront.Count - 1 ? "あごの線（正面）：あご先" : $"あごの線（正面） {h.Index + 1} 番目（左右対称）")
                 : $"あごの線（側面） {h.Index + 1} 番目",
+            HandleKind.BrowCenter => "眉の当たり（位置。左右対称、側面図は目の上に出ます）",
+            HandleKind.BrowTail => "眉の当たり（長さと眉じりの上がり）",
             HandleKind.EarCenter => "耳の当たり（位置。正面図には頭の輪郭の両側に出ます）",
             HandleKind.EarSize => "耳の当たり（大きさ）",
             HandleKind.MouthCenter => "口の当たり（位置）",

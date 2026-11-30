@@ -53,6 +53,7 @@ public static class BlueprintGenerator
         bp.Eye = EyeGeometry.Default(bp);
         bp.Face = FaceGeometry.Default(bp);
         bp.Ear = EarGeometry.Default(bp);
+        bp.Brow = BrowGeometry.Default(bp);
     }
 
     private static ShapePoint Sp((double U, double S) p) => new(p.U, p.S);
@@ -216,6 +217,12 @@ public static class BlueprintGenerator
         if (bp.Eye is null)
         {
             bp.Eye = EyeGeometry.Default(bp);
+            added = true;
+        }
+        // Files saved before the eyebrow guide (D23)
+        if (bp.Brow is null || bp.Brow.Width <= 0)
+        {
+            bp.Brow = BrowGeometry.Default(bp);
             added = true;
         }
         // Files saved before the ear guide (D22)

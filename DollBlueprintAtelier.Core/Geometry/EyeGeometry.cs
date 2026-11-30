@@ -14,7 +14,7 @@ public enum EyePart
     Highlight,
     /// <summary>The upper lash line: a filled band with a small wing at the outer corner.</summary>
     Lash,
-    /// <summary>A plain line: the eyebrow, the double-eyelid crease, the lower lid.</summary>
+    /// <summary>A plain line: the double-eyelid crease, the lower lid.</summary>
     Line,
 }
 
@@ -23,8 +23,8 @@ public sealed record EyeShape(EyePart Part, IReadOnlyList<CubicBezier> Path, boo
 
 /// <summary>
 /// The placeholder eye (SPEC 6.3, D16): an anime-style picture for placing the eyes, not a shape to build. A bold
-/// upper lash line with a wing, a tall iris with two highlights, a double-eyelid crease, a short lower lid and an
-/// eyebrow. All sizes are fractions of the eye's width (corner to corner).
+/// upper lash line with a wing, a tall iris with two highlights, a double-eyelid crease and a short lower lid; the
+/// eyebrow is a guide of its own (D23). All sizes are fractions of the eye's width (corner to corner).
 /// </summary>
 public static class EyeGeometry
 {
@@ -68,17 +68,16 @@ public static class EyeGeometry
                 B(0.52, 0.14, 0.32, 0.52, -0.26, 0.50, -0.50, 0.02),
                 B(-0.50, 0.02, -0.51, 0.02, -0.53, 0.03, -0.54, 0.03),
             }, true),
-            // Double-eyelid crease, the lower lid toward the outer corner, the eyebrow
+            // Double-eyelid crease and the lower lid toward the outer corner (the eyebrow is its own guide, D23)
             new(EyePart.Line, new[] { B(-0.20, 0.58, 0.02, 0.68, 0.32, 0.66, 0.48, 0.52) }, false),
             new(EyePart.Line, new[] { B(0.02, -0.41, 0.22, -0.40, 0.38, -0.30, 0.46, -0.16) }, false),
-            new(EyePart.Line, new[] { B(-0.42, 0.80, -0.12, 0.94, 0.30, 0.96, 0.58, 0.84) }, false),
         };
         return shapes;
     }
 
     /// <summary>
     /// The eye seen from the side, centered at <paramref name="c"/>, looking forward (+z): a narrow white with the iris
-    /// edge-on at its front, the lash line flicking forward, the eyebrow above.
+    /// edge-on at its front, the lash line flicking forward (the eyebrow is its own guide, D23).
     /// </summary>
     public static List<EyeShape> Side(Vec2 c, double width)
     {
@@ -104,7 +103,6 @@ public static class EyeGeometry
                 B(0.08, 0.30, 0.00, 0.30, -0.10, 0.22, -0.20, 0.02),
                 B(-0.20, 0.02, -0.21, 0.03, -0.22, 0.04, -0.22, 0.05),
             }, true),
-            new(EyePart.Line, new[] { B(-0.16, 0.62, -0.06, 0.70, 0.06, 0.72, 0.16, 0.68) }, false),
         };
     }
 
