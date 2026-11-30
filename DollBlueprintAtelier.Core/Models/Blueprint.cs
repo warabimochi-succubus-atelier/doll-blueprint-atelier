@@ -39,6 +39,9 @@ public sealed class Blueprint
     /// <summary>Placeholder eyes for placing them (SPEC 6.3, D16). Null in files saved before they existed.</summary>
     public EyeGuide? Eye { get; set; }
 
+    /// <summary>Jaw line and mouth guides on the head (SPEC 6.3, D20). Null in files saved before they existed.</summary>
+    public FaceGuide? Face { get; set; }
+
     public PrintSettings Print { get; set; } = new();
 
     /// <summary>Paper drafts behind the views (SPEC 5.1), at most one per view.</summary>

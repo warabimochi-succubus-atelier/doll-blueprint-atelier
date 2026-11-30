@@ -10,6 +10,9 @@ namespace DollBlueprintAtelier.Editing;
 /// <summary>A value shown in the selection panel (SPEC 5: every selected item can also be typed in mm).</summary>
 public sealed record EditableValue(string Label, string Unit, Func<double> Get, Action<double> Set);
 
+/// <summary>A button for the selected item in the panel (e.g. "grow the jaw out of this point").</summary>
+public sealed record EditorAction(string Label, Action Run);
+
 /// <summary>
 /// The editing logic shared by the desktop app and the later browser version (SPEC 9.1): hit testing, turning a drag
 /// into model values, keeping the reference lines in order, and undo / redo. The UI only draws <see cref="Scene"/>
@@ -213,6 +216,7 @@ public sealed class EditorSession
                 var a = c.Points[b.Segment];
                 var n = c.Points[b.Segment + 1];
                 c.Points.Insert(index, new ControlPoint(a.From, a.To, (a.T + n.T) / 2, (a.Offset + n.Offset) / 2));
+                ShiftJawAnchor(b.ContourId!, index, +1);
                 break;
             }
             case HandleKind.SoleProfile:
@@ -286,7 +290,10 @@ public sealed class EditorSession
                 changed = true;
                 switch (group.Key.Kind)
                 {
-                    case HandleKind.ControlPoint: bp.Contours[group.Key.ContourId!].Points.RemoveAt(i); break;
+                    case HandleKind.ControlPoint:
+                        bp.Contours[group.Key.ContourId!].Points.RemoveAt(i);
+                        ShiftJawAnchor(group.Key.ContourId!, i, -1);
+                        break;
                     case HandleKind.SoleProfile: bp.FootSole.Profile.RemoveAt(i); break;
                     case HandleKind.SoleOutline: bp.FootSole.Outline.RemoveAt(i); break;
                     default: bp.Palm.Points.RemoveAt(i); break;
@@ -425,6 +432,24 @@ public sealed class EditorSession
                 else eye.Z = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
                 break;
             }
+            case HandleKind.JawPoint when bp.Face is { } face:
+            {
+                var list = h.View == ViewKind.Front ? face.JawFront : face.JawSide;
+                var p = list[h.Index];
+                p.T = FaceGeometry.T(bp, y);
+                if (h.View == ViewKind.Front)
+                    p.X = h.Index == list.Count - 1 ? 0 : Math.Max(0, world.X); // the chin stays on the center line
+                else
+                    p.X = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
+                break;
+            }
+            case HandleKind.MouthCenter when bp.Face is { } face:
+                face.MouthT = FaceGeometry.T(bp, y);
+                if (h.View == ViewKind.Side) face.MouthZ = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
+                break;
+            case HandleKind.MouthSize when bp.Face is { } face:
+                face.MouthWidth = Math.Clamp(2 * Math.Abs(world.X), 1, bp.Params.TotalHeight * 0.15);
+                break;
             case HandleKind.EyeSize when bp.Eye is { } eye:
                 eye.Width = Math.Clamp(2 * Math.Abs(world.X - eye.X), 1, bp.Params.TotalHeight * 0.2);
                 break;
@@ -530,6 +555,28 @@ public sealed class EditorSession
                     Value("側面：首関節の中心から前へ", "mm", () => eye.Z, v => eye.Z = v),
                     Value("目の幅（目頭〜目じり）", "mm", () => eye.Width, v => eye.Width = Math.Clamp(v, 1, bp.Params.TotalHeight * 0.2)),
                 };
+            case HandleKind.JawPoint when bp.Face is { } face:
+            {
+                bool front = h.View == ViewKind.Front;
+                var list = front ? face.JawFront : face.JawSide;
+                var p = list[h.Index];
+                var values = new List<EditableValue>
+                {
+                    Value("高さ（あご 0〜頭頂 100、あごより下は −）", "%", () => p.T * 100, v => p.T = Math.Clamp(v / 100, FaceGeometry.MinT, 1)),
+                };
+                if (!front || h.Index < list.Count - 1)
+                    values.Add(front
+                        ? Value("中心線から", "mm", () => p.X, v => p.X = Math.Max(0, v))
+                        : Value("首関節の中心から前へ", "mm", () => p.X, v => p.X = v));
+                return values;
+            }
+            case HandleKind.MouthCenter or HandleKind.MouthSize when bp.Face is { } face:
+                return new[]
+                {
+                    Value("高さ（あご 0〜頭頂 100）", "%", () => face.MouthT * 100, v => face.MouthT = Math.Clamp(v / 100, FaceGeometry.MinT, 1)),
+                    Value("口の幅", "mm", () => face.MouthWidth, v => face.MouthWidth = Math.Clamp(v, 1, bp.Params.TotalHeight * 0.15)),
+                    Value("側面：首関節の中心から前へ", "mm", () => face.MouthZ, v => face.MouthZ = v),
+                };
             case HandleKind.SoleOutline:
             {
                 var p = bp.FootSole.Outline[h.Index];
@@ -543,6 +590,51 @@ public sealed class EditorSession
         return Array.Empty<EditableValue>();
     }
 
+    /// <summary>
+    /// Buttons for the selected item: on a control point of the head's front outline or profile, "grow the jaw line
+    /// out of this point" (D20).
+    /// </summary>
+    public IReadOnlyList<EditorAction> SelectedActions()
+    {
+        if (_selection.Count != 1 || Selected is not { Kind: HandleKind.ControlPoint } h || Blueprint.Face is not { } face)
+            return Array.Empty<EditorAction>();
+        var actions = new List<EditorAction>();
+        if (h.ContourId == FaceGeometry.AnchorContour(ViewKind.Front) && face.JawFrontFrom != h.Index)
+            actions.Add(new EditorAction("あごの線（正面）をこの点から出す", () => SetJawAnchor(ViewKind.Front, h.Index)));
+        if (h.ContourId == FaceGeometry.AnchorContour(ViewKind.Side) && face.JawSideFrom != h.Index)
+            actions.Add(new EditorAction("あごの線（側面）をこの点から出す", () => SetJawAnchor(ViewKind.Side, h.Index)));
+        return actions;
+    }
+
+    private void SetJawAnchor(ViewKind view, int index)
+    {
+        if (Blueprint.Face is not { } face) return;
+        PushUndo();
+        if (view == ViewKind.Front) face.JawFrontFrom = index; else face.JawSideFrom = index;
+        IsDirty = true;
+        Rebuild();
+        RefreshSelection();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Keeps the jaw on the same outline point when the head's outline gets a point inserted (<paramref name="delta"/>
+    /// +1) or deleted (−1) at <paramref name="index"/>. A deleted anchor moves to the point that takes its place.
+    /// </summary>
+    private void ShiftJawAnchor(string contourId, int index, int delta)
+    {
+        if (Blueprint.Face is not { } face) return;
+        int count = Blueprint.Contours.TryGetValue(contourId, out var c) ? c.Points.Count : 0;
+        int Shift(int a)
+        {
+            if (delta > 0 && a >= index) a++;
+            else if (delta < 0 && a > index) a--;
+            return Math.Clamp(a, 0, Math.Max(0, count - 1));
+        }
+        if (contourId == FaceGeometry.AnchorContour(ViewKind.Front)) face.JawFrontFrom = Shift(face.JawFrontFrom);
+        if (contourId == FaceGeometry.AnchorContour(ViewKind.Side)) face.JawSideFrom = Shift(face.JawSideFrom);
+    }
+
     /// <summary>Title of the selected item for the panel.</summary>
     public string SelectedTitle()
     {
@@ -552,17 +644,29 @@ public sealed class EditorSession
         return h.Kind switch
         {
             HandleKind.Landmark => $"基準線：{Names.Japanese(h.Landmark)}",
-            HandleKind.ControlPoint => $"制御点：{ContourName(h.ContourId!)} {h.Index + 1} 番目",
+            HandleKind.ControlPoint => $"制御点：{ContourName(h.ContourId!)} {h.Index + 1} 番目" + JawNote(h),
             HandleKind.JointCenter or HandleKind.JointDiameter => $"関節：{Names.Japanese(h.Joint)}",
             HandleKind.Section => $"断面{Blueprint.Sections[h.Index].Label} の高さ",
             HandleKind.SoleProfile => $"足裏の線（側面） {h.Index + 1} 番目",
             HandleKind.SoleOutline => $"足裏の形 {h.Index + 1} 番目（長さは側面図、幅は正面図に合わせて伸び縮み）",
             HandleKind.EyeCenter => "仮の目（位置。正面は左右対称、型紙には細い線で印刷）",
             HandleKind.EyeSize => "仮の目（幅）",
+            HandleKind.JawPoint => h.View == ViewKind.Front
+                ? (h.Index == Blueprint.Face!.JawFront.Count - 1 ? "あごの線（正面）：あご先" : $"あごの線（正面） {h.Index + 1} 番目（左右対称）")
+                : $"あごの線（側面） {h.Index + 1} 番目",
+            HandleKind.MouthCenter => "口の当たり（位置）",
+            HandleKind.MouthSize => "口の当たり（幅）",
             HandleKind.PalmPoint => $"手（側面・手のひらの形） {h.Index + 1} 番目",
             _ => "",
         };
     }
+
+    /// <summary>"(the jaw line grows out of here)" for the outline point a jaw is anchored to.</summary>
+    private string JawNote(Handle h) => Blueprint.Face is { } face &&
+        ((h.ContourId == FaceGeometry.AnchorContour(ViewKind.Front) && face.JawFrontFrom == h.Index) ||
+         (h.ContourId == FaceGeometry.AnchorContour(ViewKind.Side) && face.JawSideFrom == h.Index))
+        ? "（あごの線がここから出ています）"
+        : "";
 
     private static string ContourName(string id) => PartCatalog.OfContour(id)?.ContourLabel(id) ?? id;
 

@@ -1,0 +1,46 @@
+namespace DollBlueprintAtelier.Models;
+
+/// <summary>
+/// Guides on the head for placing the face (SPEC 6.3, 11.1 D20): the jaw line, which the head's outline does not show
+/// because the head includes the neck, and the mouth. Like the placeholder eyes they are not cut lines; they print
+/// as thin guides.
+/// </summary>
+public sealed class FaceGuide
+{
+    /// <summary>
+    /// Front view: the jaw grows out of this control point of the head's front outline (the cheek), so it moves with
+    /// it. Index into the points of <c>head.front.outer</c>.
+    /// </summary>
+    public int JawFrontFrom { get; set; }
+
+    /// <summary>
+    /// Front view: the jaw's own points after the outline point, down to the chin on the center line (the last point,
+    /// its x always 0). The other side is the mirror.
+    /// </summary>
+    public List<GuidePoint> JawFront { get; set; } = new();
+
+    /// <summary>Side view: the jaw grows out of this control point of the head's profile (<c>head.side.front</c>, the chin).</summary>
+    public int JawSideFrom { get; set; }
+
+    /// <summary>Side view: the jaw's own points after the profile point, back to under the ear.</summary>
+    public List<GuidePoint> JawSide { get; set; } = new();
+
+    /// <summary>Height of the mouth: 0 = the chin line, 1 = the crown.</summary>
+    public double MouthT { get; set; }
+    /// <summary>Front view: width of the mouth, mm.</summary>
+    public double MouthWidth { get; set; }
+    /// <summary>Side view: the mouth's distance in front of the neck joint center, mm.</summary>
+    public double MouthZ { get; set; }
+}
+
+/// <summary>A point of a face guide.</summary>
+public sealed class GuidePoint
+{
+    /// <summary>Height: 0 = the chin line, 1 = the crown (below the chin line it is negative).</summary>
+    public double T { get; set; }
+    /// <summary>Front view: mm from the body's center line. Side view: mm in front of the neck joint center.</summary>
+    public double X { get; set; }
+
+    public GuidePoint() { }
+    public GuidePoint(double t, double x) { T = t; X = x; }
+}

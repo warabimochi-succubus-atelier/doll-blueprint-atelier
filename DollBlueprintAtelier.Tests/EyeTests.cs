@@ -77,7 +77,7 @@ public class EyeTests
     {
         var bp = New();
         var sheet = PartSheetBuilder.Build(bp, PartCatalog.Head);
-        Assert.Contains(sheet.Notes, n => n.Contains("仮の位置"));
+        Assert.Contains(sheet.Notes, n => n.Contains("当たり"));
         // Two eyes in front and one in the side view: each a filled pupil
         Assert.Equal(3, sheet.Content.OfType<PathItem>().Count(p => p.Fill == Rgb.Gray(170)));
         // The cut lines are unchanged: front and side outlines

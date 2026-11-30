@@ -7,7 +7,7 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
-public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, EyeCenter, EyeSize }
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, EyeCenter, EyeSize, JawPoint, MouthCenter, MouthSize }
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
@@ -155,10 +155,39 @@ public sealed class EditorScene
 
         foreach (var part in PartCatalog.All.Where(p => !_hidden.Contains(p.Id))) AddPart(bp, part);
         if (!_hidden.Contains(PartCatalog.Head.Id) && bp.Eye is { } eye) AddEyes(bp, eye);
+        if (!_hidden.Contains(PartCatalog.Head.Id) && bp.Face is { } face) AddFace(bp, face);
         if (!_hidden.Contains(PartCatalog.Foot.Id)) AddSoleView(bp);
     }
 
     public static readonly Rgb EyeColor = new(90, 60, 130);
+
+    /// <summary>
+    /// The jaw line and mouth guides (SPEC 6.3, D20): the jaw in both views (front: the doll's left half edited, the
+    /// other its mirror), the mouth as a short line. Points on the jaw, a diamond for the mouth's place, a dot for its width.
+    /// </summary>
+    private void AddFace(Blueprint bp, FaceGuide face)
+    {
+        bool editable = Editable(PartCatalog.Head);
+        var stroke = new StrokeStyle(editable ? 1.4 : 1.1, editable ? EyeColor : LockedColor, new[] { 5.0, 2.5 });
+        var mouth = new StrokeStyle(editable ? 1.6 : 1.1, editable ? EyeColor : LockedColor);
+        Vec2 W(Vec2 p, double shift) => new(p.X + shift, -p.Y);
+        PathData Path(IEnumerable<CubicBezier> curve, double shift) =>
+            new PathData().AppendBeziers(curve.Select(b => new CubicBezier(W(b.P0, shift), W(b.C1, shift), W(b.C2, shift), W(b.P1, shift))), false);
+
+        Items.Add(new PathItem(Path(FaceGeometry.JawFront(bp, face), 0), stroke));
+        Items.Add(new PathItem(Path(FaceGeometry.JawSide(bp, face), SideShift), stroke));
+        Items.Add(new PathItem(Path(new[] { FaceGeometry.MouthFront(bp, face) }, 0), mouth));
+        Items.Add(new PathItem(Path(new[] { FaceGeometry.MouthSide(bp, face) }, SideShift), mouth));
+        if (!editable) return;
+        for (int i = 0; i < face.JawFront.Count; i++)
+            Handles.Add(new Handle(HandleKind.JawPoint, W(FaceGeometry.Point(bp, face.JawFront[i], ViewKind.Front), 0), Index: i, View: ViewKind.Front));
+        for (int i = 0; i < face.JawSide.Count; i++)
+            Handles.Add(new Handle(HandleKind.JawPoint, W(FaceGeometry.Point(bp, face.JawSide[i], ViewKind.Side), SideShift), Index: i, View: ViewKind.Side));
+        var mf = FaceGeometry.MouthCenter(bp, face, ViewKind.Front);
+        Handles.Add(new Handle(HandleKind.MouthCenter, W(mf, 0), View: ViewKind.Front));
+        Handles.Add(new Handle(HandleKind.MouthSize, W(mf + new Vec2(face.MouthWidth / 2, 0.06 * face.MouthWidth), 0), View: ViewKind.Front));
+        Handles.Add(new Handle(HandleKind.MouthCenter, W(FaceGeometry.MouthCenter(bp, face, ViewKind.Side), SideShift), View: ViewKind.Side));
+    }
 
     /// <summary>
     /// What to zoom to when focusing on a part (SPEC 5, D19), in world mm: its front and side views, with its joints.
