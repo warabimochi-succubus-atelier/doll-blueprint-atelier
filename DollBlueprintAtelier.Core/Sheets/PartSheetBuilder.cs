@@ -188,15 +188,26 @@ public static class PartSheetBuilder
     private static void DrawEyes(List<DrawItem> items, Blueprint bp, EyeGuide eye, Func<Vec2, Vec2> mapFront, Func<Vec2, Vec2> mapSide)
     {
         var line = new StrokeStyle(0.15, Rgb.Gray(110));
-        void Draw(EyePicture pic, Func<Vec2, Vec2> map)
+        void Draw(IEnumerable<EyeShape> shapes, Func<Vec2, Vec2> map)
         {
-            items.Add(new PathItem(new PathData().AppendBeziers(pic.Outline.Select(b => MapBezier(b, map)), false).Close(), line));
-            items.Add(new PathItem(PathData.Ellipse(map(pic.IrisCenter), pic.IrisRx, pic.IrisRy), line));
-            items.Add(new PathItem(PathData.Ellipse(map(pic.IrisCenter), pic.PupilRx, pic.PupilRy), null, Rgb.Gray(170)));
+            foreach (var s in shapes)
+            {
+                var path = new PathData().AppendBeziers(s.Path.Select(b => MapBezier(b, map)), false);
+                if (s.Closed) path.Close();
+                switch (s.Part)
+                {
+                    case EyePart.White: break; // the paper is white
+                    case EyePart.Iris: items.Add(new PathItem(path, line, Rgb.Gray(228))); break;
+                    case EyePart.Pupil: items.Add(new PathItem(path, null, Rgb.Gray(170))); break;
+                    case EyePart.Highlight: items.Add(new PathItem(path, null, Rgb.White)); break;
+                    case EyePart.Lash: items.Add(new PathItem(path, null, Rgb.Gray(120))); break;
+                    default: items.Add(new PathItem(path, line)); break;
+                }
+            }
         }
         var front = EyeGeometry.Center(bp, eye, ViewKind.Front);
-        Draw(EyeGeometry.Front(front, eye.Width), mapFront);
-        Draw(EyeGeometry.Front(new Vec2(-front.X, front.Y), eye.Width), mapFront);
+        Draw(EyeGeometry.Front(front, eye.Width, 1), mapFront);
+        Draw(EyeGeometry.Front(new Vec2(-front.X, front.Y), eye.Width, -1), mapFront);
         Draw(EyeGeometry.Side(EyeGeometry.Center(bp, eye, ViewKind.Side), eye.Width), mapSide);
     }
 

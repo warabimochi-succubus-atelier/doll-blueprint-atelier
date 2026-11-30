@@ -3,20 +3,31 @@ using DollBlueprintAtelier.Parts;
 
 namespace DollBlueprintAtelier.Geometry;
 
-/// <summary>
-/// The placeholder eye's picture (SPEC 6.3, D16) in view space (y up): an almond outline, the iris and the pupil.
-/// Only for placing the eyes; the proportions are fixed and simple.
-/// </summary>
-public sealed record EyePicture(IReadOnlyList<CubicBezier> Outline, Vec2 IrisCenter, double IrisRx, double IrisRy, double PupilRx, double PupilRy);
+/// <summary>What a piece of the eye picture is, so each output can give it its own look.</summary>
+public enum EyePart
+{
+    /// <summary>The white of the eye (filled, no line).</summary>
+    White,
+    Iris,
+    Pupil,
+    /// <summary>Light spots on the iris.</summary>
+    Highlight,
+    /// <summary>The upper lash line: a filled band with a small wing at the outer corner.</summary>
+    Lash,
+    /// <summary>A plain line: the eyebrow, the double-eyelid crease, the lower lid.</summary>
+    Line,
+}
 
+/// <summary>A piece of the eye picture in view space (y up). Closed pieces are filled; lines are not.</summary>
+public sealed record EyeShape(EyePart Part, IReadOnlyList<CubicBezier> Path, bool Closed);
+
+/// <summary>
+/// The placeholder eye (SPEC 6.3, D16): an anime-style picture for placing the eyes, not a shape to build. A bold
+/// upper lash line with a wing, a tall iris with two highlights, a double-eyelid crease, a short lower lid and an
+/// eyebrow. All sizes are fractions of the eye's width (corner to corner).
+/// </summary>
 public static class EyeGeometry
 {
-    /// <summary>Eye height (corner to corner is the width).</summary>
-    public const double HeightRatio = 0.5;
-    /// <summary>Iris diameter as a fraction of the eye's width.</summary>
-    public const double IrisRatio = 0.40;
-    public const double PupilRatio = 0.42;
-
     public static double CenterY(Blueprint bp, EyeGuide e) =>
         bp.Y(LandmarkId.Chin) + (bp.Y(LandmarkId.Crown) - bp.Y(LandmarkId.Chin)) * e.T;
 
@@ -28,43 +39,90 @@ public static class EyeGeometry
     public static Vec2 Center(Blueprint bp, EyeGuide e, ViewKind view) =>
         view == ViewKind.Front ? new Vec2(e.X, CenterY(bp, e)) : new Vec2(AxisZ(bp) + e.Z, CenterY(bp, e));
 
-    /// <summary>The eye seen from the front, centered at <paramref name="c"/>.</summary>
-    public static EyePicture Front(Vec2 c, double width)
+    /// <summary>
+    /// The eye seen from the front, centered at <paramref name="c"/>, in drawing order. <paramref name="outward"/> is
+    /// +1 when the outer corner is toward +x (the eye right of the center line), −1 for the mirrored eye.
+    /// </summary>
+    public static List<EyeShape> Front(Vec2 c, double width, int outward = 1)
     {
-        double w = width / 2, h = width * HeightRatio / 2;
-        var l = new Vec2(c.X - w, c.Y);
-        var r = new Vec2(c.X + w, c.Y);
-        // A cubic's middle reaches 3/4 of its control points' height: the upper lid a little rounder than the lower
-        double up = h / 0.75, down = 0.8 * h / 0.75;
-        var outline = new List<CubicBezier>
+        // Local units: u across (toward the outer corner), v up, both in eye widths
+        Vec2 P(double u, double v) => new(c.X + outward * u * width, c.Y + v * width);
+        CubicBezier B(double u0, double v0, double u1, double v1, double u2, double v2, double u3, double v3) =>
+            new(P(u0, v0), P(u1, v1), P(u2, v2), P(u3, v3));
+
+        var shapes = new List<EyeShape>
         {
-            new(l, new Vec2(c.X - 0.45 * w, c.Y + up), new Vec2(c.X + 0.45 * w, c.Y + up), r),
-            new(r, new Vec2(c.X + 0.45 * w, c.Y - down), new Vec2(c.X - 0.45 * w, c.Y - down), l),
+            new(EyePart.White, new[]
+            {
+                B(-0.50, 0.02, -0.26, 0.50, 0.32, 0.52, 0.52, 0.14),
+                B(0.52, 0.14, 0.42, -0.50, -0.26, -0.54, -0.50, 0.02),
+            }, true),
+            new(EyePart.Iris, Ellipse(P(0.01, -0.02), 0.30 * width, 0.39 * width), true),
+            new(EyePart.Pupil, Ellipse(P(0.01, -0.06), 0.14 * width, 0.19 * width), true),
+            new(EyePart.Highlight, Ellipse(P(-0.10, 0.13), 0.09 * width, 0.09 * width), true),
+            new(EyePart.Highlight, Ellipse(P(0.13, -0.20), 0.045 * width, 0.045 * width), true),
+            new(EyePart.Lash, new[]
+            {
+                B(-0.54, 0.03, -0.27, 0.64, 0.38, 0.66, 0.68, 0.26),
+                B(0.68, 0.26, 0.62, 0.22, 0.56, 0.18, 0.52, 0.14),
+                B(0.52, 0.14, 0.32, 0.52, -0.26, 0.50, -0.50, 0.02),
+                B(-0.50, 0.02, -0.51, 0.02, -0.53, 0.03, -0.54, 0.03),
+            }, true),
+            // Double-eyelid crease, the lower lid toward the outer corner, the eyebrow
+            new(EyePart.Line, new[] { B(-0.20, 0.58, 0.02, 0.68, 0.32, 0.66, 0.48, 0.52) }, false),
+            new(EyePart.Line, new[] { B(0.02, -0.41, 0.22, -0.40, 0.38, -0.30, 0.46, -0.16) }, false),
+            new(EyePart.Line, new[] { B(-0.42, 0.80, -0.12, 0.94, 0.30, 0.96, 0.58, 0.84) }, false),
         };
-        double iris = width * IrisRatio / 2;
-        return new EyePicture(outline, c, iris, iris, iris * PupilRatio, iris * PupilRatio);
+        return shapes;
     }
 
     /// <summary>
-    /// The eye seen from the side, centered at <paramref name="c"/>, looking forward (+z): a narrow almond pointed at
-    /// the back, the iris seen edge-on at its front.
+    /// The eye seen from the side, centered at <paramref name="c"/>, looking forward (+z): a narrow white with the iris
+    /// edge-on at its front, the lash line flicking forward, the eyebrow above.
     /// </summary>
-    public static EyePicture Side(Vec2 c, double width)
+    public static List<EyeShape> Side(Vec2 c, double width)
     {
-        double d = width * 0.22, h = width * HeightRatio / 2;
-        var back = new Vec2(c.X - d, c.Y);
-        var front = new Vec2(c.X + d, c.Y);
-        var outline = new List<CubicBezier>
+        Vec2 P(double u, double v) => new(c.X + u * width, c.Y + v * width);
+        CubicBezier B(double u0, double v0, double u1, double v1, double u2, double v2, double u3, double v3) =>
+            new(P(u0, v0), P(u1, v1), P(u2, v2), P(u3, v3));
+
+        return new List<EyeShape>
         {
-            new(back, new Vec2(c.X, c.Y + h * 0.9), new Vec2(front.X, c.Y + h * 1.2), front),
-            new(front, new Vec2(front.X, c.Y - h), new Vec2(c.X, c.Y - h * 0.75), back),
+            new(EyePart.White, new[]
+            {
+                B(-0.20, 0.02, -0.10, 0.22, 0.00, 0.30, 0.08, 0.30),
+                B(0.08, 0.30, 0.14, 0.10, 0.12, -0.15, 0.06, -0.30),
+                B(0.06, -0.30, -0.02, -0.25, -0.12, -0.10, -0.20, 0.02),
+            }, true),
+            new(EyePart.Iris, Ellipse(P(0.04, -0.01), 0.065 * width, 0.30 * width), true),
+            new(EyePart.Pupil, Ellipse(P(0.05, -0.04), 0.03 * width, 0.14 * width), true),
+            new(EyePart.Highlight, Ellipse(P(0.03, 0.10), 0.035 * width, 0.05 * width), true),
+            new(EyePart.Lash, new[]
+            {
+                B(-0.22, 0.05, -0.10, 0.30, 0.05, 0.40, 0.18, 0.36),
+                B(0.18, 0.36, 0.15, 0.33, 0.11, 0.31, 0.08, 0.30),
+                B(0.08, 0.30, 0.00, 0.30, -0.10, 0.22, -0.20, 0.02),
+                B(-0.20, 0.02, -0.21, 0.03, -0.22, 0.04, -0.22, 0.05),
+            }, true),
+            new(EyePart.Line, new[] { B(-0.16, 0.62, -0.06, 0.70, 0.06, 0.72, 0.16, 0.68) }, false),
         };
-        double iris = width * IrisRatio / 2;
-        var irisCenter = new Vec2(c.X + d * 0.7, c.Y);
-        return new EyePicture(outline, irisCenter, iris * 0.22, iris, iris * 0.1, iris * PupilRatio);
     }
 
-    /// <summary>Default eyes (D16): halfway between the chin and the crown, about a fifth of the head's width wide.</summary>
+    /// <summary>An ellipse as four cubic arcs.</summary>
+    private static List<CubicBezier> Ellipse(Vec2 c, double rx, double ry)
+    {
+        const double k = 0.5522847498;
+        Vec2 P(double x, double y) => new(c.X + x, c.Y + y);
+        return new List<CubicBezier>
+        {
+            new(P(rx, 0), P(rx, ry * k), P(rx * k, ry), P(0, ry)),
+            new(P(0, ry), P(-rx * k, ry), P(-rx, ry * k), P(-rx, 0)),
+            new(P(-rx, 0), P(-rx, -ry * k), P(-rx * k, -ry), P(0, -ry)),
+            new(P(0, -ry), P(rx * k, -ry), P(rx, -ry * k), P(rx, 0)),
+        };
+    }
+
+    /// <summary>Default eyes (D16): a little below halfway between the chin and the crown, about a fifth of the head's width wide.</summary>
     public static EyeGuide Default(Blueprint bp)
     {
         double h = bp.Params.TotalHeight;
