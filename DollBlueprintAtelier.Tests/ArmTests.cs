@@ -52,23 +52,27 @@ public class ArmTests
         Assert.Empty(GaugeSheetBuilder.Gauges(bp, PartCatalog.Hand));
     }
 
-    private static List<Vec2> PalmSamples(Blueprint bp, HandFrame f) =>
-        HandGeometry.Outline(bp, f).SelectMany(b => Enumerable.Range(0, 17).Select(i => b.At(i / 16.0))).ToList();
+    private static List<Vec2> PalmSamples(Blueprint bp) =>
+        HandGeometry.SideLoop(bp)!.SelectMany(b => Enumerable.Range(0, 17).Select(i => b.At(i / 16.0))).ToList();
 
     [Fact]
-    public void Palm_shape_spans_wrist_to_fingertip_and_the_side_view_width()
+    public void Hand_side_view_is_the_palm_from_wrist_to_fingertip()
     {
         var bp = New();
         var f = HandGeometry.Frame(bp)!;
-        var pts = PalmSamples(bp, f);
+        var pts = PalmSamples(bp);
         Assert.Equal(f.WristY, pts.Max(p => p.Y), 6);
         // The middle finger reaches the fingertip line
         Assert.InRange(pts.Min(p => p.Y) - f.TipY, -0.05, 0.05);
-        // The palm's little-finger edge follows the side view's width (the little finger itself may spread past it)
-        Assert.Equal(-0.98 * f.BackWidth, HandGeometry.OutlinePoint(f, bp.Palm.Points[2]).X, 6);
-        // Palm toward the body: the side view (width) is wider than the front view (thickness)
-        var e = BlueprintGeometry.SectionAt(bp, PartCatalog.Hand, (f.WristY + f.TipY) / 2)!;
-        Assert.True(e.Depth > 1.5 * e.Width);
+        // Around the wrist joint center: thumb side in front (z larger), little finger behind
+        Assert.True(pts.Max(p => p.X) > f.AxisZ + 5);
+        Assert.True(pts.Min(p => p.X) < f.AxisZ - 5);
+        // Palm toward the body: the side view (the palm's width) is wider than the front view (thickness)
+        var loop = BlueprintGeometry.OutlineLoop(bp, PartCatalog.Hand, ViewKind.Front)!;
+        var front = loop.SelectMany(b => new[] { b.P0, b.P1 }).ToList();
+        Assert.True(pts.Max(p => p.X) - pts.Min(p => p.X) > 1.5 * (front.Max(p => p.X) - front.Min(p => p.X)));
+        // No side contours any more
+        Assert.False(bp.Contours.ContainsKey(PartCatalog.Hand.SideFront));
     }
 
     [Fact]
@@ -79,31 +83,37 @@ public class ArmTests
         bp.Landmarks[LandmarkId.Fingertip] -= 8; // longer hand
         var f = HandGeometry.Frame(bp)!;
         Assert.Equal(before + 8, f.Length, 1);
-        Assert.InRange(PalmSamples(bp, f).Min(p => p.Y) - f.TipY, -0.05, 0.05);
+        Assert.InRange(PalmSamples(bp).Min(p => p.Y) - f.TipY, -0.05, 0.05);
     }
 
     [Fact]
-    public void Palm_points_are_dragged_as_fractions_beside_the_side_view()
+    public void Hand_points_are_dragged_in_the_side_view_in_mm()
     {
         var s = new EditorSession(New());
+        var f = HandGeometry.Frame(s.Blueprint)!;
         var palm = s.Scene.Handles.Where(h => h.Kind == HandleKind.PalmPoint).ToList();
         Assert.Equal(s.Blueprint.Palm.Points.Count, palm.Count);
-        Assert.All(palm, h => Assert.True(h.Position.X > s.Scene.SideShift));
+        Assert.All(palm, h => Assert.Equal(ViewKind.Side, h.View));
         var h = palm[2]; // little-finger edge
         s.Select(h);
-        Assert.StartsWith("手の形 3 番目", s.SelectedTitle());
+        Assert.StartsWith("手（側面・手のひらの形） 3 番目", s.SelectedTitle());
         s.BeginDrag(h);
-        s.DragTo(h.Position + new Vec2(-500, 0)); // far toward the little-finger side: clamped
-        Assert.Equal(-HandGeometry.MaxAcross, s.Blueprint.Palm.Points[2].S);
+        s.DragTo(new Vec2(s.Scene.SideShift + f.AxisZ - 7, -(f.WristY - 0.5 * f.Length)));
+        Assert.Equal(-7, s.Blueprint.Palm.Points[2].X, 9);
+        Assert.Equal(0.5, s.Blueprint.Palm.Points[2].U, 9);
+        s.DragTo(new Vec2(s.Scene.SideShift + f.AxisZ, 1000)); // below the fingertip line: kept on it
+        Assert.Equal(1, s.Blueprint.Palm.Points[2].U);
     }
 
     [Fact]
     public void Hand_template_prints_the_palm_shape_and_is_one_side_only()
     {
         var sheet = PartSheetBuilder.Build(New(), PartCatalog.Hand);
-        Assert.Contains(sheet.Content.OfType<TextItem>(), t => t.Text == "手のひら");
+        Assert.Contains(sheet.Content.OfType<TextItem>(), t => t.Text == "前（親指側）");
         Assert.Contains(sheet.Notes, n => n.Contains("裏返して"));
-        Assert.Equal(3, sheet.Content.OfType<PathItem>().Count(p => p.Stroke == StrokeStyle.Cut));
+        Assert.Contains(sheet.Notes, n => n.Contains("側面図は手のひらの形"));
+        // Front and side (the palm) only
+        Assert.Equal(2, sheet.Content.OfType<PathItem>().Count(p => p.Stroke == StrokeStyle.Cut));
     }
 
     [Fact]

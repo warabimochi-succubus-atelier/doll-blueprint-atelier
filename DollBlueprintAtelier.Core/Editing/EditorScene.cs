@@ -50,7 +50,6 @@ public sealed class EditorScene
     public const double SoleViewGap = 0.035;
 
     /// <summary>World x of the palm view's center line (right of the side view, at the hand's height).</summary>
-    public double PalmCenterX { get; private set; } = double.NaN;
 
     /// <summary>Right end of the reference lines; the arm's lines are labeled beyond it.</summary>
     public double LinesRight { get; private set; }
@@ -156,37 +155,6 @@ public sealed class EditorScene
 
         foreach (var part in PartCatalog.All.Where(p => !_hidden.Contains(p.Id))) AddPart(bp, part);
         if (!_hidden.Contains(PartCatalog.Foot.Id)) AddSoleView(bp);
-        if (!_hidden.Contains(PartCatalog.Hand.Id)) AddPalmView(bp);
-    }
-
-    /// <summary>
-    /// The hand outline (SPEC 6.3, D11, D14) right of the side view, at the hand's height: wrist and fingertips line up with
-    /// the side view's hand. Thumb side to the right (the side view's front). Its size comes from the side view.
-    /// </summary>
-    private void AddPalmView(Blueprint bp)
-    {
-        if (HandGeometry.Frame(bp) is not { } f || bp.Palm.IsEmpty) return;
-        bool editable = Editable(PartCatalog.Hand);
-        double h = bp.Params.TotalHeight;
-        PalmCenterX = SideShift + h * 0.2;
-        Vec2 Map(Vec2 palm) => new(PalmCenterX + palm.X, -palm.Y);
-
-        var link = new StrokeStyle(1, Rgb.Gray(190), new[] { 2.0, 3.0 });
-        foreach (double y in new[] { f.WristY, f.TipY })
-            Items.Add(new PathItem(PathData.Line(SideShift + f.AxisZ + f.FrontWidth, -y, PalmCenterX - f.BackWidth, -y), link));
-
-        var curve = HandGeometry.Outline(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
-        var stroke = editable ? new StrokeStyle(2, ContourColor) : new StrokeStyle(1.5, LockedColor);
-        Items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), stroke));
-        var axis = new StrokeStyle(1, Rgb.Gray(170), new[] { 10.0, 3.0, 2.0, 3.0 });
-        Items.Add(new PathItem(PathData.Line(Map(new Vec2(0, f.WristY + 5)), Map(new Vec2(0, f.TipY - 5))), axis));
-        Items.Add(new TextItem(Map(new Vec2(0, f.WristY + 7)), "手のひら", 12, TextAnchor.Middle, Rgb.Gray(70), Bold: true));
-        Items.Add(new TextItem(Map(new Vec2(f.FrontWidth + 6, f.WristY - f.Length * 0.15)), "親指側", 11, TextAnchor.Start, Rgb.Gray(90)));
-        if (!editable) return;
-
-        var points = HandGeometry.OutlinePoints(bp, f);
-        for (int i = 0; i < points.Count; i++)
-            Handles.Add(new Handle(HandleKind.PalmPoint, Map(points[i]), Index: i, View: ViewKind.Side));
     }
 
     /// <summary>
@@ -225,7 +193,7 @@ public sealed class EditorScene
         var stroke = editable ? new StrokeStyle(2, ContourColor) : new StrokeStyle(1.5, LockedColor);
         foreach (var view in new[] { ViewKind.Front, ViewKind.Side })
         {
-            if (BlueprintGeometry.Sides(bp, part, view) is null) continue;
+            if (BlueprintGeometry.OutlineLoop(bp, part, view) is null) continue;
             double shift = view == ViewKind.Side ? SideShift : 0;
 
             IReadOnlyList<CubicBezier>? sole = null;
@@ -244,6 +212,13 @@ public sealed class EditorScene
             if (view == ViewKind.Front && !part.Symmetric)
                 Items.Add(new PathItem(Outline(bp, part, view, p => new Vec2(-p.X, -p.Y)), new StrokeStyle(1, MirrorColor)));
 
+            // The hand's side view is the hand outline (D15): its points are edited there
+            if (part.PalmSide && view == ViewKind.Side && editable && HandGeometry.Frame(bp) is { } hf)
+            {
+                var pts = HandGeometry.SidePoints(bp, hf);
+                for (int i = 0; i < pts.Count; i++)
+                    Handles.Add(new Handle(HandleKind.PalmPoint, new Vec2(pts[i].X + shift, -pts[i].Y), Index: i, View: ViewKind.Side));
+            }
             foreach (var id in part.ContourIds.Where(_ => editable))
             {
                 var c = bp.Contours[id];

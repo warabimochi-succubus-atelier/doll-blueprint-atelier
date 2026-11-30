@@ -21,10 +21,10 @@ public sealed class FootSole
 }
 
 /// <summary>
-/// The hand outline seen from the palm (SPEC 6.3, D11, D14): one list of points, like the sole outline, stored as
-/// fractions so it stretches with the hand. U runs from the wrist (0) to the fingertips (1); S across the hand,
-/// positive toward the thumb (the side view's front), 1 = the side view's widest front side, −1 = its widest back side
-/// (the thumb and fingers may go past it, up to ±2).
+/// The hand outline (SPEC 6.3, D11, D14, D15): one list of points, like the sole outline. With the palm toward the
+/// body it is the side view's hand. Each point's height is a fraction between the wrist joint center and the
+/// fingertip line (so the hand stretches with those lines); across, it is mm from the wrist joint center, positive
+/// toward the front (the thumb side), like a contour's offset.
 /// </summary>
 public sealed class PalmShape
 {
@@ -34,7 +34,7 @@ public sealed class PalmShape
     /// Points from the wrist's little-finger side, around the palm and the five fingers (little finger to thumb), to
     /// the wrist's thumb side. A straight line along the wrist closes the outline.
     /// </summary>
-    public List<ShapePoint> Points { get; set; } = new();
+    public List<HandPoint> Points { get; set; } = new();
 
     [JsonIgnore]
     public bool IsEmpty => Points.Count < 3;
@@ -126,6 +126,24 @@ public sealed class Finger
         "little" => "小指",
         _ => id,
     };
+}
+
+/// <summary>A point of the hand outline (D15).</summary>
+public sealed class HandPoint
+{
+    /// <summary>Height: 0 = the wrist joint center, 1 = the fingertip line.</summary>
+    public double U { get; set; }
+    /// <summary>Across: mm from the wrist joint center in the side view, positive toward the front (thumb side).</summary>
+    public double X { get; set; }
+    /// <summary>
+    /// Files saved in D14 stored "across" as a fraction of the old side view hand's width. Read only, converted to
+    /// <see cref="X"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? S { get; set; }
+
+    public HandPoint() { }
+    public HandPoint(double u, double x) { U = u; X = x; }
 }
 
 /// <summary>A phalanx of a finger (D13).</summary>

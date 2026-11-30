@@ -18,6 +18,7 @@ public sealed class BlueprintCanvas : FrameworkElement
 {
     private const double HitTolerancePx = 9;
     private const double HandleRadiusPx = 4.5;
+    private const double SmallHandleRadiusPx = 3;
 
     private EditorSession? _session;
     private double _scale = 2; // px per mm
@@ -82,15 +83,19 @@ public sealed class BlueprintCanvas : FrameworkElement
         foreach (var h in scene.Handles)
         {
             var p = ToScreen(h.Position);
-            bool selected = Same(h, _session.Selected), hover = Same(h, _hover);
+            bool selected = _session.IsSelected(h), hover = Same(h, _hover);
             switch (h.Kind)
             {
                 case HandleKind.ControlPoint:
                 case HandleKind.SoleProfile:
-                case HandleKind.SoleOutline:
-                case HandleKind.PalmPoint:
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
                         new Pen(new SolidColorBrush(Color.FromRgb(30, 70, 160)), 1.5), p, HandleRadiusPx, HandleRadiusPx);
+                    break;
+                case HandleKind.SoleOutline:
+                case HandleKind.PalmPoint:
+                    // The hand and sole outlines have many points close together: drawn smaller
+                    dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
+                        new Pen(new SolidColorBrush(Color.FromRgb(30, 70, 160)), 1.2), p, SmallHandleRadiusPx, SmallHandleRadiusPx);
                     break;
                 case HandleKind.Landmark:
                     var tri = new StreamGeometry();
@@ -130,6 +135,12 @@ public sealed class BlueprintCanvas : FrameworkElement
         dc.DrawLine(pen, bar0, bar0 + new Vector(0, -5));
         dc.DrawLine(pen, bar0 + new Vector(barMm * _scale, 0), bar0 + new Vector(barMm * _scale, -5));
         DrawText(dc, $"{barMm:0} mm（画面上の目安）", bar0 + new Vector(barMm * _scale + 6, 4), 11, Brushes.Black, TextAlignment.Left);
+        if (_boxStart is { } bs)
+        {
+            var box = new Rect(bs, _boxEnd);
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(30, 30, 110, 220)),
+                new Pen(new SolidColorBrush(Color.FromRgb(30, 110, 220)), 1) { DashStyle = DashStyles.Dash }, box);
+        }
     }
 
     /// <summary>A draft behind a view (SPEC 5.1), clipped to that view's half of the canvas.</summary>
@@ -306,25 +317,43 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
-        if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0 && _session.BeginUnderlayMove(ToWorld(pos)))
+        var hit = _session.HitTest(ToWorld(pos), HitTolerancePx / _scale);
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        // Ctrl / Shift + click on a point: add it to the selection or take it out
+        if (hit is not null && (ctrl || shift))
+        {
+            _session.ToggleSelect(hit);
+            e.Handled = true;
+            return;
+        }
+        // Shift + drag elsewhere moves a draft
+        if (shift && _session.BeginUnderlayMove(ToWorld(pos)))
         {
             _movingUnderlayFrom = ToWorld(pos);
             CaptureMouse();
             e.Handled = true;
             return;
         }
-        var hit = _session.HitTest(ToWorld(pos), HitTolerancePx / _scale);
         if (hit is null)
         {
-            _session.Select(null);
+            // Drag on an empty spot: box select (Ctrl / Shift adds to the selection); a plain click clears it
+            _boxStart = pos;
+            _boxEnd = pos;
+            _boxAdd = ctrl || shift;
+            CaptureMouse();
+            e.Handled = true;
             return;
         }
         _session.BeginDrag(hit);
-        _session.Select(_session.Selected);
         _dragging = true;
         CaptureMouse();
         e.Handled = true;
     }
+
+    private Point? _boxStart;
+    private Point _boxEnd;
+    private bool _boxAdd;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -353,6 +382,12 @@ public sealed class BlueprintCanvas : FrameworkElement
             _session.DragTo(ToWorld(pos));
             return;
         }
+        if (_boxStart is not null)
+        {
+            _boxEnd = pos;
+            InvalidateVisual();
+            return;
+        }
         var hover = _session.HitTest(ToWorld(pos), HitTolerancePx / _scale);
         if (!Same(hover, _hover))
         {
@@ -378,6 +413,26 @@ public sealed class BlueprintCanvas : FrameworkElement
             DragCompleted?.Invoke(this, EventArgs.Empty);
             return;
         }
+        if (_boxStart is { } b0 && e.ChangedButton == MouseButton.Left)
+        {
+            _boxStart = null;
+            ReleaseMouseCapture();
+            if (_session is not null)
+            {
+                if (Math.Abs(_boxEnd.X - b0.X) < 3 && Math.Abs(_boxEnd.Y - b0.Y) < 3)
+                {
+                    if (!_boxAdd) _session.Select(null);
+                }
+                else
+                {
+                    var a = ToWorld(b0);
+                    var c = ToWorld(_boxEnd);
+                    _session.SelectInRect(new DollBlueprintAtelier.Geometry.RectMm(Math.Min(a.X, c.X), Math.Min(a.Y, c.Y), Math.Abs(c.X - a.X), Math.Abs(c.Y - a.Y)), _boxAdd);
+                }
+            }
+            InvalidateVisual();
+            return;
+        }
         if (_dragging && e.ChangedButton == MouseButton.Left)
         {
             _dragging = false;
@@ -400,6 +455,11 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (e.Key == Key.Escape && _session?.Fitting is not null)
         {
             _session.CancelFit();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && _session is not null)
+        {
+            _session.Select(null);
             e.Handled = true;
         }
     }

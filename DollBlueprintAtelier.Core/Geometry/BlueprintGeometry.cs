@@ -79,6 +79,8 @@ public static class BlueprintGeometry
     /// </summary>
     public static List<CubicBezier>? OutlineLoop(Blueprint bp, PartDefinition part, ViewKind view, IReadOnlyList<CubicBezier>? bottom = null)
     {
+        // The hand's side view is its outline (D15)
+        if (part.PalmSide && view == ViewKind.Side) return HandGeometry.SideLoop(bp);
         if (Sides(bp, part, view) is not { } s) return null;
         var loop = new List<CubicBezier>(s.Pos);
         var top = s.Pos[^1].P1;

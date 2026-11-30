@@ -65,31 +65,125 @@ public sealed class EditorSession
         return best;
     }
 
+    private readonly List<Handle> _selection = new();
+    private List<(Handle Handle, Vec2 Start)>? _group;
+    private Vec2 _dragStart;
+
+    /// <summary>
+    /// Every selected item (SPEC 5, D15). Several can be selected only among outline points: contour control points,
+    /// the sole line and sole outline points, and the hand outline points. <see cref="Selected"/> is the last one picked.
+    /// </summary>
+    public IReadOnlyList<Handle> Selection => _selection;
+
+    /// <summary>Whether a handle can be part of a multiple selection and moved with others.</summary>
+    public static bool Groupable(Handle h) =>
+        h.Kind is HandleKind.ControlPoint or HandleKind.SoleProfile or HandleKind.SoleOutline or HandleKind.PalmPoint;
+
+    public bool IsSelected(Handle h) => _selection.Any(x => SameItem(x, h));
+
+    /// <summary>Selects one item only (or nothing).</summary>
     public void Select(Handle? handle)
     {
+        _selection.Clear();
+        if (handle is not null) _selection.Add(handle);
         Selected = handle;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Ctrl / Shift + click: adds an outline point to the selection, or takes it out.</summary>
+    public void ToggleSelect(Handle handle)
+    {
+        if (!Groupable(handle))
+        {
+            Select(handle);
+            return;
+        }
+        _selection.RemoveAll(x => !Groupable(x));
+        int i = _selection.FindIndex(x => SameItem(x, handle));
+        if (i >= 0) _selection.RemoveAt(i);
+        else _selection.Add(handle);
+        Selected = _selection.Count > 0 ? _selection[^1] : null;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Box select: the outline points inside <paramref name="rect"/> (world mm), added to the selection or replacing it.</summary>
+    public void SelectInRect(RectMm rect, bool add)
+    {
+        if (!add) _selection.Clear();
+        _selection.RemoveAll(x => !Groupable(x));
+        foreach (var h in Scene.Handles)
+        {
+            if (!Groupable(h) || IsSelected(h)) continue;
+            var p = h.Position;
+            if (p.X >= rect.X && p.X <= rect.Right && p.Y >= rect.Y && p.Y <= rect.Bottom) _selection.Add(h);
+        }
+        Selected = _selection.Count > 0 ? _selection[^1] : null;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Starts dragging <paramref name="handle"/>. When it is one of several selected outline points they all move
+    /// together by the same amount; otherwise it alone is selected and moved.
+    /// </summary>
     public void BeginDrag(Handle handle)
     {
         PushUndo();
         _dragging = handle;
+        _dragStart = handle.Position;
+        if (Groupable(handle) && _selection.Count > 1 && IsSelected(handle))
+        {
+            _group = _selection.Select(x => (x, x.Position)).ToList();
+        }
+        else
+        {
+            _group = null;
+            _selection.Clear();
+            _selection.Add(handle);
+        }
         Selected = handle;
     }
 
     public void DragTo(Vec2 world)
     {
         if (_dragging is null) return;
-        Apply(_dragging, world);
+        if (_group is null)
+        {
+            Apply(_dragging, world);
+        }
+        else
+        {
+            // The points in front (in the direction of the move) go first, so points kept in order along a line
+            // (a contour's heights, the sole line) do not hold each other back
+            var delta = world - _dragStart;
+            foreach (var (h, start) in _group.OrderByDescending(g => g.Start.X * delta.X + g.Start.Y * delta.Y))
+                Apply(h, start + delta);
+        }
         Rebuild();
-        // Keep the selection on the same item (its position moved)
-        Selected = FindSame(_dragging);
-        _dragging = Selected ?? _dragging;
+        // Keep the selection on the same items (their positions moved)
+        RefreshSelection();
+        _dragging = FindSame(_dragging) ?? _dragging;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public void EndDrag() => _dragging = null;
+    public void EndDrag()
+    {
+        _dragging = null;
+        _group = null;
+    }
+
+    /// <summary>After the scene is rebuilt: the selection's handles at their new positions; gone ones drop out.</summary>
+    private void RefreshSelection()
+    {
+        var keep = _selection.Select(FindSame).Where(h => h is not null).Select(h => h!).ToList();
+        _selection.Clear();
+        _selection.AddRange(keep);
+        Selected = Selected is null ? null : FindSame(Selected);
+        if (Selected is null && _selection.Count > 0) Selected = _selection[^1];
+    }
+
+    private static bool SameItem(Handle a, Handle b) =>
+        a.Kind == b.Kind && a.ContourId == b.ContourId && a.Index == b.Index && a.Landmark == b.Landmark &&
+        a.Joint == b.Joint && a.View == b.View;
 
     private void Apply(Handle h, Vec2 world)
     {
@@ -154,12 +248,12 @@ public sealed class EditorSession
                 p.Lift = Math.Max(0, y - bp.Y(LandmarkId.Sole));
                 break;
             }
-            case HandleKind.PalmPoint when HandGeometry.Frame(bp) is { } hf && !double.IsNaN(Scene.PalmCenterX):
+            case HandleKind.PalmPoint when HandGeometry.Frame(bp) is { } hf:
             {
-                var frac = HandGeometry.OutlineFraction(hf, new Vec2(world.X - Scene.PalmCenterX, -world.Y));
+                var q = HandGeometry.FromSide(hf, new Vec2(world.X - Scene.SideShift, y));
                 var p = bp.Palm.Points[h.Index];
-                p.U = frac.U;
-                p.S = frac.S;
+                p.U = q.U;
+                p.X = q.X;
                 break;
             }
             case HandleKind.SoleOutline when FootGeometry.Frame(bp) is { } f && !double.IsNaN(Scene.SoleCenterY):
@@ -199,6 +293,7 @@ public sealed class EditorSession
     /// <summary>Values of the selected item for the numeric panel.</summary>
     public IReadOnlyList<EditableValue> SelectedValues()
     {
+        if (_selection.Count > 1) return Array.Empty<EditableValue>();
         var h = Selected;
         var bp = Blueprint;
         if (h is null) return Array.Empty<EditableValue>();
@@ -251,9 +346,8 @@ public sealed class EditorSession
                 var p = bp.Palm.Points[h.Index];
                 return new[]
                 {
-                    Value("長さ方向の位置（手首 0〜指先 100）", "%", () => p.U * 100, v => p.U = Math.Clamp(v / 100, 0, 1)),
-                    Value("幅の割合（親指側＋・小指側−、側面図の手の一番広いところが 100）", "%", () => p.S * 100,
-                        v => p.S = Math.Clamp(v / 100, -HandGeometry.MaxAcross, HandGeometry.MaxAcross)),
+                    Value("高さの位置（手首関節の中心 0〜指先 100）", "%", () => p.U * 100, v => p.U = Math.Clamp(v / 100, 0, 1)),
+                    Value("手首関節の中心から（前・親指側＋、後ろ−）", "mm", () => p.X, v => p.X = v),
                 };
             }
             case HandleKind.SoleOutline:
@@ -273,6 +367,7 @@ public sealed class EditorSession
     public string SelectedTitle()
     {
         var h = Selected;
+        if (_selection.Count > 1) return $"{_selection.Count} 点を選択中（どれかをドラッグすると、まとめて動きます）";
         if (h is null) return "（点・線・関節をクリックして選択）";
         return h.Kind switch
         {
@@ -282,7 +377,7 @@ public sealed class EditorSession
             HandleKind.Section => $"断面{Blueprint.Sections[h.Index].Label} の高さ",
             HandleKind.SoleProfile => $"足裏の線（側面） {h.Index + 1} 番目",
             HandleKind.SoleOutline => $"足裏の形 {h.Index + 1} 番目（長さは側面図、幅は正面図に合わせて伸び縮み）",
-            HandleKind.PalmPoint => $"手の形 {h.Index + 1} 番目（長さは手首〜指先、幅は側面図の手に合わせて伸び縮み）",
+            HandleKind.PalmPoint => $"手（側面・手のひらの形） {h.Index + 1} 番目",
             _ => "",
         };
     }
@@ -296,7 +391,7 @@ public sealed class EditorSession
             set(v);
             IsDirty = true;
             Rebuild();
-            Selected = Selected is null ? null : FindSame(Selected) ?? Selected;
+            RefreshSelection();
             Changed?.Invoke(this, EventArgs.Empty);
         });
 
@@ -307,6 +402,7 @@ public sealed class EditorSession
         else { _undo.Clear(); _redo.Clear(); }
         Blueprint = bp;
         Selected = null;
+        _selection.Clear();
         Rebuild();
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -493,7 +589,7 @@ public sealed class EditorSession
         Blueprint.Images = images;
         IsDirty = true;
         Rebuild();
-        Selected = Selected is null ? null : FindSame(Selected);
+        RefreshSelection();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -521,7 +617,7 @@ public sealed class EditorSession
     {
         if (editable) _lockedParts.Remove(partId); else _lockedParts.Add(partId);
         Rebuild();
-        Selected = Selected is null ? null : FindSame(Selected);
+        RefreshSelection();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -532,14 +628,12 @@ public sealed class EditorSession
     {
         if (visible) _hiddenParts.Remove(partId); else _hiddenParts.Add(partId);
         Rebuild();
-        Selected = Selected is null ? null : FindSame(Selected);
+        RefreshSelection();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Notify listeners after a change made directly to <see cref="Blueprint"/> (e.g. print settings).</summary>
     public void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
 
-    private Handle? FindSame(Handle h) => Scene.Handles.FirstOrDefault(x =>
-        x.Kind == h.Kind && x.ContourId == h.ContourId && x.Index == h.Index && x.Landmark == h.Landmark &&
-        x.Joint == h.Joint && x.View == h.View);
+    private Handle? FindSame(Handle h) => Scene.Handles.FirstOrDefault(x => SameItem(x, h));
 }
