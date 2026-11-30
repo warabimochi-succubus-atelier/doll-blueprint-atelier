@@ -256,6 +256,17 @@ public sealed class EditorSession
                 p.X = q.X;
                 break;
             }
+            case HandleKind.EyeCenter when bp.Eye is { } eye:
+            {
+                double span = bp.Y(LandmarkId.Crown) - bp.Y(LandmarkId.Chin);
+                if (Math.Abs(span) > 1e-9) eye.T = Math.Clamp((y - bp.Y(LandmarkId.Chin)) / span, 0, 1);
+                if (h.View == ViewKind.Front) eye.X = Math.Max(0, world.X);
+                else eye.Z = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
+                break;
+            }
+            case HandleKind.EyeSize when bp.Eye is { } eye:
+                eye.Width = Math.Clamp(2 * Math.Abs(world.X - eye.X), 1, bp.Params.TotalHeight * 0.2);
+                break;
             case HandleKind.SoleOutline when FootGeometry.Frame(bp) is { } f && !double.IsNaN(Scene.SoleCenterY):
             {
                 var frac = FootGeometry.OutlineFraction(f, new Vec2(world.X - Scene.SideShift, world.Y - Scene.SoleCenterY));
@@ -350,6 +361,14 @@ public sealed class EditorSession
                     Value("手首関節の中心から（前・親指側＋、後ろ−）", "mm", () => p.X, v => p.X = v),
                 };
             }
+            case HandleKind.EyeCenter or HandleKind.EyeSize when bp.Eye is { } eye:
+                return new[]
+                {
+                    Value("高さ（あご 0〜頭頂 100）", "%", () => eye.T * 100, v => eye.T = Math.Clamp(v / 100, 0, 1)),
+                    Value("正面：中心線から目の中心まで", "mm", () => eye.X, v => eye.X = Math.Max(0, v)),
+                    Value("側面：首関節の中心から前へ", "mm", () => eye.Z, v => eye.Z = v),
+                    Value("目の幅（目頭〜目じり）", "mm", () => eye.Width, v => eye.Width = Math.Clamp(v, 1, bp.Params.TotalHeight * 0.2)),
+                };
             case HandleKind.SoleOutline:
             {
                 var p = bp.FootSole.Outline[h.Index];
@@ -377,6 +396,8 @@ public sealed class EditorSession
             HandleKind.Section => $"断面{Blueprint.Sections[h.Index].Label} の高さ",
             HandleKind.SoleProfile => $"足裏の線（側面） {h.Index + 1} 番目",
             HandleKind.SoleOutline => $"足裏の形 {h.Index + 1} 番目（長さは側面図、幅は正面図に合わせて伸び縮み）",
+            HandleKind.EyeCenter => "仮の目（位置。正面は左右対称、型紙には細い線で印刷）",
+            HandleKind.EyeSize => "仮の目（幅）",
             HandleKind.PalmPoint => $"手（側面・手のひらの形） {h.Index + 1} 番目",
             _ => "",
         };

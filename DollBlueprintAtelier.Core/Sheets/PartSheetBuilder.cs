@@ -45,6 +45,7 @@ public static class PartSheetBuilder
         DrawView(items, bp, part, ViewKind.Front, MapFront);
         DrawView(items, bp, part, ViewKind.Side, MapSide);
         if (part == PartCatalog.Foot) DrawSoleView(items, bp, sideShift);
+        if (part == PartCatalog.Head && bp.Eye is { } eye) DrawEyes(items, bp, eye, MapFront, MapSide);
 
         // Section heights (gauge positions)
         foreach (var s in bp.Sections.Where(s => s.Part == part.Id))
@@ -79,6 +80,8 @@ public static class PartSheetBuilder
                 (part.OtherJoints.Count > 0 ? "点線の円は肩・股関節などの位置です。" : ""));
         string axis = part.BottomJoint is null ? "関節の中心を通る鉛直線" : "関節の中心を結ぶ軸";
         notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
+        if (part == PartCatalog.Head && bp.Eye is not null)
+            notes.Add("細い線の目は仮の位置です（切り取り線ではありません）。目の穴の位置の目安にしてください。");
         if (part == PartCatalog.Foot)
             notes.Add("足裏の形（側面図の下）は、長さを側面図、幅を正面図の一番広いところに合わせています。");
         if (part.PalmSide)
@@ -176,6 +179,25 @@ public static class PartSheetBuilder
             items.Add(new TextItem(p + new Vec2(2, 1), posLabel, 2.6, TextAnchor.Start, Rgb.Gray(70)));
             items.Add(new TextItem(n + new Vec2(-2, 1), negLabel, 2.6, TextAnchor.End, Rgb.Gray(70)));
         }
+    }
+
+    /// <summary>
+    /// The placeholder eyes (SPEC 6.3, D16) as a thin guide, not a cut line: both eyes in the front view, one in the
+    /// side view. The pupil is filled light gray so the eye reads at a glance.
+    /// </summary>
+    private static void DrawEyes(List<DrawItem> items, Blueprint bp, EyeGuide eye, Func<Vec2, Vec2> mapFront, Func<Vec2, Vec2> mapSide)
+    {
+        var line = new StrokeStyle(0.15, Rgb.Gray(110));
+        void Draw(EyePicture pic, Func<Vec2, Vec2> map)
+        {
+            items.Add(new PathItem(new PathData().AppendBeziers(pic.Outline.Select(b => MapBezier(b, map)), false).Close(), line));
+            items.Add(new PathItem(PathData.Ellipse(map(pic.IrisCenter), pic.IrisRx, pic.IrisRy), line));
+            items.Add(new PathItem(PathData.Ellipse(map(pic.IrisCenter), pic.PupilRx, pic.PupilRy), null, Rgb.Gray(170)));
+        }
+        var front = EyeGeometry.Center(bp, eye, ViewKind.Front);
+        Draw(EyeGeometry.Front(front, eye.Width), mapFront);
+        Draw(EyeGeometry.Front(new Vec2(-front.X, front.Y), eye.Width), mapFront);
+        Draw(EyeGeometry.Side(EyeGeometry.Center(bp, eye, ViewKind.Side), eye.Width), mapSide);
     }
 
     /// <summary>Gap between the side view's sole line and the sole view on the sheet, mm.</summary>
