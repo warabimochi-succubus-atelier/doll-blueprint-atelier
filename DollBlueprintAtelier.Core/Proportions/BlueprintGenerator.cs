@@ -58,9 +58,14 @@ public static class BlueprintGenerator
         WristLittle = new ShapePoint(ProportionTable.PalmWristLittle.U, ProportionTable.PalmWristLittle.S),
         LittleEdge = new ShapePoint(ProportionTable.PalmLittleEdge.U, ProportionTable.PalmLittleEdge.S),
         Web = new ShapePoint(ProportionTable.PalmWeb.U, ProportionTable.PalmWeb.S),
-        Fingers = ProportionTable.Fingers
-            .Select(x => new Finger { Id = x.Id, U = x.U, S = x.S, Length = x.Length, Width = x.Width, Angle = x.Angle })
-            .ToList(),
+        Hypothenar = new ShapePoint(ProportionTable.PalmHypothenar.U, ProportionTable.PalmHypothenar.S),
+        Thenar = new ShapePoint(ProportionTable.PalmThenar.U, ProportionTable.PalmThenar.S),
+        Fingers = ProportionTable.Fingers.Select(x =>
+        {
+            var finger = new Finger { Id = x.Id, U = x.U, S = x.S, Width = x.Width };
+            finger.SetStraight(x.Length, x.Angle);
+            return finger;
+        }).ToList(),
     };
 
     /// <summary>Default curved sole and sole outline (SPEC 6.3, D9).</summary>
@@ -107,6 +112,11 @@ public static class BlueprintGenerator
             bp.Palm = DefaultPalm();
             added = true;
         }
+        // Files saved before the knuckles (D13): straight fingers become phalanges, the two new palm points get defaults
+        foreach (var finger in bp.Palm.Fingers) added |= finger.Migrate();
+        var defaults = DefaultPalm();
+        if (bp.Palm.Hypothenar is { U: 0, S: 0 }) { bp.Palm.Hypothenar = defaults.Hypothenar; added = true; }
+        if (bp.Palm.Thenar is { U: 0, S: 0 }) { bp.Palm.Thenar = defaults.Thenar; added = true; }
         return added;
     }
 

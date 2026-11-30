@@ -31,6 +31,14 @@ public class PageImageTests
                     var page = OutputDocument.ForPart(bp, part, new DateOnly(2026, 11, 30))[0];
                     File.WriteAllBytes(Path.Combine(dir, $"page-{part.Id}.png"), Render(page));
                 }
+                // Fingers bent at their knuckles in the palm's plane (D13), printed as drawn: spread little finger,
+                // ring and middle fingers leaning toward it, thumb tip turned toward the index finger
+                double[][] bends = { new[] { -12.0, -10, -8 }, new[] { -4.0, -6, -6 }, new[] { 0.0, -4, -4 }, new[] { 6.0, 4, 4 } };
+                for (int i = 0; i < 4; i++)
+                    for (int k = 0; k < 3; k++) bp.Palm.Fingers[i].Phalanges[k].Bend = bends[i][k];
+                bp.Palm.Fingers[4].Phalanges[1].Bend = -30;
+                var bent = OutputDocument.ForPart(bp, PartCatalog.Hand, new DateOnly(2026, 11, 30))[0];
+                File.WriteAllBytes(Path.Combine(dir, "page-hand-bent.png"), Render(bent));
             }
             catch (Exception ex) { error = ex; }
         });

@@ -63,7 +63,7 @@ public class ArmTests
         var pts = PalmSamples(bp, f);
         Assert.Equal(f.WristY, pts.Max(p => p.Y), 6);
         // The middle finger reaches the fingertip line
-        Assert.Equal(f.TipY, pts.Min(p => p.Y), 0);
+        Assert.InRange(pts.Min(p => p.Y) - f.TipY, -0.05, 0.05);
         // The palm's little-finger edge follows the side view's width (the little finger itself may spread past it)
         Assert.Equal(-0.98 * f.BackWidth, HandGeometry.OutlinePoint(f, bp.Palm.LittleEdge).X, 6);
         // Palm toward the body: the side view (width) is wider than the front view (thickness)
@@ -79,7 +79,7 @@ public class ArmTests
         bp.Landmarks[LandmarkId.Fingertip] -= 8; // longer hand
         var f = HandGeometry.Frame(bp)!;
         Assert.Equal(before + 8, f.Length, 1);
-        Assert.Equal(f.TipY, PalmSamples(bp, f).Min(p => p.Y), 0);
+        Assert.InRange(PalmSamples(bp, f).Min(p => p.Y) - f.TipY, -0.05, 0.05);
     }
 
     [Fact]
@@ -87,9 +87,9 @@ public class ArmTests
     {
         var s = new EditorSession(New());
         var palm = s.Scene.Handles.Where(h => h.Kind == HandleKind.PalmPoint).ToList();
-        Assert.Equal(4, palm.Count);
+        Assert.Equal(6, palm.Count);
         Assert.All(palm, h => Assert.True(h.Position.X > s.Scene.SideShift));
-        var h = palm[1]; // little-finger edge
+        var h = palm[2]; // little-finger edge
         s.Select(h);
         Assert.StartsWith("手のひら：小指側のふち", s.SelectedTitle());
         s.BeginDrag(h);
