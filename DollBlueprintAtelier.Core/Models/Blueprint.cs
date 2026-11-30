@@ -45,6 +45,9 @@ public sealed class Blueprint
     /// <summary>The ear guide (SPEC 6.3, D22). Null in files saved before it existed.</summary>
     public EarGuide? Ear { get; set; }
 
+    /// <summary>The eyebrow guide (SPEC 6.3, D23). Null in files saved before it existed.</summary>
+    public BrowGuide? Brow { get; set; }
+
     public PrintSettings Print { get; set; } = new();
 
     /// <summary>Paper drafts behind the views (SPEC 5.1), at most one per view.</summary>

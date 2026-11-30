@@ -7,7 +7,7 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
-public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, EyeCenter, EyeSize, JawPoint, MouthCenter, MouthSize, EarCenter, EarSize }
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, EyeCenter, EyeSize, JawPoint, MouthCenter, MouthSize, EarCenter, EarSize, BrowCenter, BrowTail }
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
@@ -157,6 +157,7 @@ public sealed class EditorScene
         if (!_hidden.Contains(PartCatalog.Head.Id) && bp.Eye is { } eye) AddEyes(bp, eye);
         if (!_hidden.Contains(PartCatalog.Head.Id) && bp.Face is { } face) AddFace(bp, face);
         if (!_hidden.Contains(PartCatalog.Head.Id) && bp.Ear is { } ear) AddEar(bp, ear);
+        if (!_hidden.Contains(PartCatalog.Head.Id) && bp.Brow is { } brow) AddBrow(bp, brow);
         if (!_hidden.Contains(PartCatalog.Foot.Id)) AddSoleView(bp);
     }
 
@@ -196,6 +197,24 @@ public sealed class EditorScene
         Handles.Add(new Handle(HandleKind.MouthCenter, W(mf, 0), View: ViewKind.Front));
         Handles.Add(new Handle(HandleKind.MouthSize, W(mf + new Vec2(face.MouthWidth / 2, 0.06 * face.MouthWidth), 0), View: ViewKind.Front));
         Handles.Add(new Handle(HandleKind.MouthCenter, W(FaceGeometry.MouthCenter(bp, face, ViewKind.Side), SideShift), View: ViewKind.Side));
+    }
+
+    /// <summary>
+    /// The eyebrow guide (SPEC 6.3, D23): both eyebrows in the front view (the doll's left one edited: a diamond in its
+    /// middle moves it, the point at its tail sets its length and tilt), a short arch above the eye in the side view.
+    /// </summary>
+    private void AddBrow(Blueprint bp, BrowGuide brow)
+    {
+        bool editable = Editable(PartCatalog.Head);
+        var stroke = new StrokeStyle(editable ? 1.6 : 1.1, editable ? new Rgb(55, 40, 70) : LockedColor);
+        Vec2 W(Vec2 p, double shift) => new(p.X + shift, -p.Y);
+        PathData Path(CubicBezier b, double shift) =>
+            new PathData().AppendBeziers(new[] { new CubicBezier(W(b.P0, shift), W(b.C1, shift), W(b.C2, shift), W(b.P1, shift)) }, false);
+        foreach (var b in BrowGeometry.Front(bp, brow)) Items.Add(new PathItem(Path(b, 0), stroke));
+        if (BrowGeometry.Side(bp, brow) is { } side) Items.Add(new PathItem(Path(side, SideShift), stroke));
+        if (!editable) return;
+        Handles.Add(new Handle(HandleKind.BrowCenter, W(BrowGeometry.Center(bp, brow), 0), View: ViewKind.Front));
+        Handles.Add(new Handle(HandleKind.BrowTail, W(BrowGeometry.Tail(bp, brow), 0), View: ViewKind.Front));
     }
 
     /// <summary>
