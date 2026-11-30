@@ -1,3 +1,4 @@
+using DollBlueprintAtelier.Geometry;
 using DollBlueprintAtelier.Models;
 using DollBlueprintAtelier.Parts;
 
@@ -47,33 +48,72 @@ public static class BlueprintGenerator
         bp.Contours = new Dictionary<string, Contour>();
         bp.Sections = new List<Section>();
         foreach (var part in PartCatalog.All) AddPartDefaults(bp, part);
-        bp.FootSole = DefaultFootSole(total);
-        bp.Palm = DefaultPalm();
+        bp.FootSole = DefaultFootSole(bp);
+        bp.Palm = DefaultPalm(bp);
     }
 
-    /// <summary>Default palm shape (D11).</summary>
-    public static PalmShape DefaultPalm() => new()
+    private static ShapePoint Sp((double U, double S) p) => new(p.U, p.S);
+
+    /// <summary>The default fingers (D12, D13), from which the default hand outline is built.</summary>
+    public static List<Finger> DefaultFingers() => ProportionTable.Fingers.Select(x =>
     {
-        WristThumb = new ShapePoint(ProportionTable.PalmWristThumb.U, ProportionTable.PalmWristThumb.S),
-        WristLittle = new ShapePoint(ProportionTable.PalmWristLittle.U, ProportionTable.PalmWristLittle.S),
-        LittleEdge = new ShapePoint(ProportionTable.PalmLittleEdge.U, ProportionTable.PalmLittleEdge.S),
-        Web = new ShapePoint(ProportionTable.PalmWeb.U, ProportionTable.PalmWeb.S),
-        Hypothenar = new ShapePoint(ProportionTable.PalmHypothenar.U, ProportionTable.PalmHypothenar.S),
-        Thenar = new ShapePoint(ProportionTable.PalmThenar.U, ProportionTable.PalmThenar.S),
-        Fingers = ProportionTable.Fingers.Select(x =>
-        {
-            var finger = new Finger { Id = x.Id, U = x.U, S = x.S, Width = x.Width };
-            finger.SetStraight(x.Length, x.Angle);
-            return finger;
-        }).ToList(),
+        var finger = new Finger { Id = x.Id, U = x.U, S = x.S, Width = x.Width };
+        finger.SetStraight(x.Length, x.Angle);
+        return finger;
+    }).ToList();
+
+    /// <summary>The default palm points, in the order <see cref="HandGeometry.FromFingers"/> takes them.</summary>
+    private static ShapePoint[] DefaultPalmPoints() => new[]
+    {
+        Sp(ProportionTable.PalmWristLittle), Sp(ProportionTable.PalmHypothenar), Sp(ProportionTable.PalmLittleEdge),
+        Sp(ProportionTable.PalmWeb), Sp(ProportionTable.PalmThenar), Sp(ProportionTable.PalmWristThumb),
     };
 
-    /// <summary>Default curved sole and sole outline (SPEC 6.3, D9).</summary>
-    public static FootSole DefaultFootSole(double totalHeight) => new()
+    /// <summary>Default hand outline with five fingers (D14), sized to the design's hand.</summary>
+    public static PalmShape DefaultPalm(Blueprint bp) => new()
     {
-        Profile = ProportionTable.SoleProfile.Select(p => new SoleProfilePoint(p.U, Round(p.Lift * totalHeight))).ToList(),
-        Outline = ProportionTable.SoleOutline.Select(p => new ShapePoint(p.U, p.S)).ToList(),
+        Points = HandGeometry.Frame(bp) is { } f ? HandGeometry.FromFingers(f, DefaultPalmPoints(), DefaultFingers()) : new(),
     };
+
+    /// <summary>Default curved sole (D9) and sole outline with five toes (D14), sized to the design's foot.</summary>
+    public static FootSole DefaultFootSole(Blueprint bp) => new()
+    {
+        Profile = ProportionTable.SoleProfile.Select(p => new SoleProfilePoint(p.U, Round(p.Lift * bp.Params.TotalHeight))).ToList(),
+        Outline = FootGeometry.Frame(bp) is { } f ? DefaultSoleOutline(f) : ProportionTable.LegacySoleOutline.Select(Sp).ToList(),
+    };
+
+    /// <summary>The sole outline with five toes (D14): outer side, the toes from the little toe to the big toe, inner side.</summary>
+    public static List<ShapePoint> DefaultSoleOutline(FootFrame f)
+    {
+        var pts = ProportionTable.SoleOutlineOuter.Select(Sp).ToList();
+        double width = f.OuterWidth + f.InnerWidth;
+        var toes = new List<Vec2>();
+        foreach (var t in ProportionTable.Toes)
+        {
+            double a = t.Angle * Math.PI / 180;
+            var dir = new Vec2(Math.Cos(a), Math.Sin(a)); // sole space: x toward the toes, y toward the outer side
+            var tip = FootGeometry.OutlinePoint(f, new ShapePoint(t.U, t.S));
+            var spine = new[] { tip - dir * (t.Length * f.Length), tip };
+            // The digit's points run inner side first (its normal is the outer side); the outline runs outer to inner
+            var toe = DigitOutline.Points(spine, t.Width * width);
+            toe.Reverse();
+            DigitOutline.Append(toes, toe, afterDigit: toes.Count > 0);
+        }
+        pts.AddRange(toes.Select(p => FootGeometry.OutlineFraction(f, p)));
+        pts.AddRange(ProportionTable.SoleOutlineInner.Select(Sp));
+        return pts;
+    }
+
+    /// <summary>Turns a hand saved as palm points and fingers (D12, D13) into outline points (D14).</summary>
+    private static List<ShapePoint> HandFromLegacy(Blueprint bp, PalmShape palm)
+    {
+        if (HandGeometry.Frame(bp) is not { } f) return new();
+        var d = DefaultPalmPoints();
+        var points = new[] { palm.WristLittle ?? d[0], palm.Hypothenar ?? d[1], palm.LittleEdge ?? d[2], palm.Web ?? d[3], palm.Thenar ?? d[4], palm.WristThumb ?? d[5] };
+        if (palm.Fingers is not { Count: 5 } fingers) return HandGeometry.FromFingers(f, d, DefaultFingers());
+        foreach (var finger in fingers) finger.Migrate();
+        return HandGeometry.FromFingers(f, points, fingers);
+    }
 
     /// <summary>
     /// Adds default contours and sections for parts the design does not have yet, e.g. a file saved before the shin
@@ -99,25 +139,40 @@ public static class BlueprintGenerator
             AddPartDefaults(bp, part);
             added = true;
         }
-        // Files saved with the earlier mitten palm (D11) have no fingers: they get the five-finger default (D12)
         // Files saved before the sole outline existed have an empty one
         if (bp.FootSole is null || bp.FootSole.IsEmpty)
         {
-            bp.FootSole = DefaultFootSole(bp.Params.TotalHeight);
+            bp.FootSole = DefaultFootSole(bp);
+            added = true;
+        }
+        else if (IsLegacyDefaultSole(bp.FootSole) && FootGeometry.Frame(bp) is { } ff)
+        {
+            // An untouched sole outline from before the toes (D9) gets the toes (D14); an edited one is kept
+            bp.FootSole.Outline = DefaultSoleOutline(ff);
             added = true;
         }
         bp.FootSole.Profile.Sort((a, b) => a.U.CompareTo(b.U));
-        if (bp.Palm is null || bp.Palm.IsEmpty)
+        bp.Palm ??= new PalmShape();
+        if (bp.Palm.IsEmpty)
         {
-            bp.Palm = DefaultPalm();
+            // Files saved with fingers as a base, knuckles and a width (D12, D13) are turned into points (D14); the
+            // earlier mitten palm (D11) and missing palms get the default five-finger hand
+            bp.Palm.Points = HandFromLegacy(bp, bp.Palm);
             added = true;
         }
-        // Files saved before the knuckles (D13): straight fingers become phalanges, the two new palm points get defaults
-        foreach (var finger in bp.Palm.Fingers) added |= finger.Migrate();
-        var defaults = DefaultPalm();
-        if (bp.Palm.Hypothenar is { U: 0, S: 0 }) { bp.Palm.Hypothenar = defaults.Hypothenar; added = true; }
-        if (bp.Palm.Thenar is { U: 0, S: 0 }) { bp.Palm.Thenar = defaults.Thenar; added = true; }
+        if (bp.Palm.HasLegacy)
+        {
+            bp.Palm.ClearLegacy();
+            added = true;
+        }
         return added;
+    }
+
+    private static bool IsLegacyDefaultSole(FootSole sole)
+    {
+        var legacy = ProportionTable.LegacySoleOutline;
+        return sole.Outline.Count == legacy.Count &&
+            sole.Outline.Zip(legacy).All(x => Math.Abs(x.First.U - x.Second.U) < 1e-9 && Math.Abs(x.First.S - x.Second.S) < 1e-9);
     }
 
     private static void AddPartDefaults(Blueprint bp, PartDefinition part)

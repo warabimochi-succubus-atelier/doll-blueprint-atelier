@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DollBlueprintAtelier.Models;
 
 /// <summary>
@@ -19,42 +21,49 @@ public sealed class FootSole
 }
 
 /// <summary>
-/// The palm shape (SPEC 6.3, D11, D12, D13): six palm points and five fingers, stored as fractions so the shape stretches
-/// with the hand. U runs from the wrist (0) to the fingertips (1); S across the hand, positive toward the thumb (the
-/// side view's front), 1 = the side view's widest front side, −1 = its widest back side.
+/// The hand outline seen from the palm (SPEC 6.3, D11, D14): one list of points, like the sole outline, stored as
+/// fractions so it stretches with the hand. U runs from the wrist (0) to the fingertips (1); S across the hand,
+/// positive toward the thumb (the side view's front), 1 = the side view's widest front side, −1 = its widest back side
+/// (the thumb and fingers may go past it, up to ±2).
 /// </summary>
 public sealed class PalmShape
 {
     public static readonly string[] FingerOrder = { "little", "ring", "middle", "index", "thumb" };
 
-    /// <summary>Wrist, thumb side.</summary>
-    public ShapePoint WristThumb { get; set; } = new();
-    /// <summary>Wrist, little-finger side.</summary>
-    public ShapePoint WristLittle { get; set; } = new();
-    /// <summary>The palm's little-finger edge, between the wrist and the little finger.</summary>
-    public ShapePoint LittleEdge { get; set; } = new();
-    /// <summary>The web between the index finger and the thumb.</summary>
-    public ShapePoint Web { get; set; } = new();
     /// <summary>
-    /// The heel of the hand on the little-finger side (小指球), between the wrist and <see cref="LittleEdge"/> (D13).
-    /// Files saved before it existed read it as (0, 0) and get the default.
+    /// Points from the wrist's little-finger side, around the palm and the five fingers (little finger to thumb), to
+    /// the wrist's thumb side. A straight line along the wrist closes the outline.
     /// </summary>
-    public ShapePoint Hypothenar { get; set; } = new();
-    /// <summary>The ball of the thumb (母指球), between the thumb and the wrist (D13). Missing in older files as above.</summary>
-    public ShapePoint Thenar { get; set; } = new();
+    public List<ShapePoint> Points { get; set; } = new();
 
-    /// <summary>The five fingers from the little finger to the thumb (<see cref="FingerOrder"/>).</summary>
-    public List<Finger> Fingers { get; set; } = new();
+    [JsonIgnore]
+    public bool IsEmpty => Points.Count < 3;
 
-    public bool IsEmpty => Fingers.Count != FingerOrder.Length;
+    // Files saved when fingers were a base, knuckles and a width (D12, D13): read only, converted to points
 
-    /// <summary>The palm points in order around the outline (the editor's handle order).</summary>
-    public IEnumerable<ShapePoint> PalmPoints => new[] { WristLittle, Hypothenar, LittleEdge, Web, Thenar, WristThumb };
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ShapePoint? WristThumb { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ShapePoint? WristLittle { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ShapePoint? LittleEdge { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ShapePoint? Web { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ShapePoint? Hypothenar { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ShapePoint? Thenar { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Finger>? Fingers { get; set; }
+
+    [JsonIgnore]
+    public bool HasLegacy => WristThumb is not null || WristLittle is not null || LittleEdge is not null || Web is not null ||
+        Hypothenar is not null || Thenar is not null || Fingers is not null;
+
+    public void ClearLegacy()
+    {
+        WristThumb = WristLittle = LittleEdge = Web = Hypothenar = Thenar = null;
+        Fingers = null;
+    }
 }
 
 /// <summary>
-/// A finger of the palm shape (SPEC 6.3, D12, D13): a base point and a chain of phalanges from the base to the tip
-/// (the thumb has 2, the other fingers 3), so the finger can bend at its knuckles.
+/// A finger as a base point, a width and a chain of phalanges (the thumb has 2, the other fingers 3). Fingers were
+/// stored this way in D12 and D13; now it only describes the default hand and older files, which are turned into
+/// outline points (D14).
 /// </summary>
 public sealed class Finger
 {

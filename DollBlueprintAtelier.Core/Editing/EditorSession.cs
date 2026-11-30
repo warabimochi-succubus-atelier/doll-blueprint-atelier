@@ -157,23 +157,11 @@ public sealed class EditorSession
             case HandleKind.PalmPoint when HandGeometry.Frame(bp) is { } hf && !double.IsNaN(Scene.PalmCenterX):
             {
                 var frac = HandGeometry.OutlineFraction(hf, new Vec2(world.X - Scene.PalmCenterX, -world.Y));
-                var p = bp.Palm.PalmPoints.ElementAt(h.Index);
+                var p = bp.Palm.Points[h.Index];
                 p.U = frac.U;
                 p.S = frac.S;
                 break;
             }
-            case HandleKind.FingerBase when HandGeometry.Frame(bp) is { } hf && !double.IsNaN(Scene.PalmCenterX):
-            {
-                var frac = HandGeometry.OutlineFraction(hf, new Vec2(world.X - Scene.PalmCenterX, -world.Y));
-                var fg = bp.Palm.Fingers[h.Index];
-                fg.U = frac.U;
-                fg.S = frac.S;
-                break;
-            }
-            case HandleKind.FingerKnuckle or HandleKind.FingerTip when HandGeometry.Frame(bp) is { } hf && !double.IsNaN(Scene.PalmCenterX):
-                // A knuckle or the tip sets the length and turn of the phalanx it ends; the rest of the finger swings along
-                HandGeometry.MovePhalanxEnd(hf, bp.Palm.Fingers[h.Index], h.Sub, new Vec2(world.X - Scene.PalmCenterX, -world.Y));
-                break;
             case HandleKind.SoleOutline when FootGeometry.Frame(bp) is { } f && !double.IsNaN(Scene.SoleCenterY):
             {
                 var frac = FootGeometry.OutlineFraction(f, new Vec2(world.X - Scene.SideShift, world.Y - Scene.SoleCenterY));
@@ -260,38 +248,12 @@ public sealed class EditorSession
             }
             case HandleKind.PalmPoint:
             {
-                var p = bp.Palm.PalmPoints.ElementAt(h.Index);
+                var p = bp.Palm.Points[h.Index];
                 return new[]
                 {
                     Value("長さ方向の位置（手首 0〜指先 100）", "%", () => p.U * 100, v => p.U = Math.Clamp(v / 100, 0, 1)),
-                    Value("幅の割合（親指側＋・小指側−）", "%", () => p.S * 100, v => p.S = Math.Clamp(v / 100, -1, 1)),
-                };
-            }
-            case HandleKind.FingerBase:
-            {
-                var fg = bp.Palm.Fingers[h.Index];
-                var first = fg.Phalanges[0];
-                return new[]
-                {
-                    Value("指全体の長さ（手首〜指先に対して）", "%", () => fg.TotalLength * 100, v => ScaleFinger(fg, v / 100)),
-                    Value("太さ（手の幅に対して）", "%", () => fg.Width * 100, v => fg.Width = Math.Clamp(v / 100, 0.02, 0.6)),
-                    Value("向き（＋で親指側へ）", "°", () => first.Bend, v => first.Bend = Math.Clamp(v, -HandGeometry.MaxBendDeg, HandGeometry.MaxBendDeg)),
-                    Value("付け根の位置（手首 0〜指先 100）", "%", () => fg.U * 100, v => fg.U = Math.Clamp(v / 100, 0, 1)),
-                    Value("付け根の横位置（親指側＋・小指側−）", "%", () => fg.S * 100, v => fg.S = Math.Clamp(v / 100, -1, 1)),
-                };
-            }
-            case HandleKind.FingerKnuckle:
-            case HandleKind.FingerTip:
-            {
-                var fg = bp.Palm.Fingers[h.Index];
-                var ph = fg.Phalanges[h.Sub];
-                bool first = h.Sub == 0;
-                return new[]
-                {
-                    Value("この節の長さ（手首〜指先に対して）", "%", () => ph.Length * 100, v => ph.Length = Math.Clamp(v / 100, 0.02, 1.0)),
-                    Value(first ? "向き（＋で親指側へ）" : "曲げ（ひとつ前の節に対して、＋で親指側へ）", "°", () => ph.Bend,
-                        v => ph.Bend = Math.Clamp(v, -HandGeometry.MaxBendDeg, HandGeometry.MaxBendDeg)),
-                    Value("太さ（手の幅に対して）", "%", () => fg.Width * 100, v => fg.Width = Math.Clamp(v / 100, 0.02, 0.6)),
+                    Value("幅の割合（親指側＋・小指側−、側面図の手の一番広いところが 100）", "%", () => p.S * 100,
+                        v => p.S = Math.Clamp(v / 100, -HandGeometry.MaxAcross, HandGeometry.MaxAcross)),
                 };
             }
             case HandleKind.SoleOutline:
@@ -320,40 +282,10 @@ public sealed class EditorSession
             HandleKind.Section => $"断面{Blueprint.Sections[h.Index].Label} の高さ",
             HandleKind.SoleProfile => $"足裏の線（側面） {h.Index + 1} 番目",
             HandleKind.SoleOutline => $"足裏の形 {h.Index + 1} 番目（長さは側面図、幅は正面図に合わせて伸び縮み）",
-            HandleKind.PalmPoint => $"手のひら：{PalmPointName(h.Index)}（長さは手首〜指先、幅は側面図の手に合わせて伸び縮み）",
-            HandleKind.FingerBase => $"{Finger.Japanese(Blueprint.Palm.Fingers[h.Index].Id)}の付け根",
-            HandleKind.FingerKnuckle => $"{Finger.Japanese(Blueprint.Palm.Fingers[h.Index].Id)}の{KnuckleName(Blueprint.Palm.Fingers[h.Index], h.Sub)}",
-            HandleKind.FingerTip => $"{Finger.Japanese(Blueprint.Palm.Fingers[h.Index].Id)}の先（長さと曲げ）",
+            HandleKind.PalmPoint => $"手の形 {h.Index + 1} 番目（長さは手首〜指先、幅は側面図の手に合わせて伸び縮み）",
             _ => "",
         };
     }
-
-    /// <summary>The knuckle at the end of phalanx <paramref name="sub"/>, named from the tip: 第一関節, 第二関節.</summary>
-    private static string KnuckleName(Finger finger, int sub) => (finger.Phalanges.Count - 1 - sub) switch
-    {
-        1 => "第一関節",
-        2 => "第二関節",
-        var n => $"第{n}関節",
-    };
-
-    /// <summary>Sets a finger's whole length, keeping how it is split among its phalanges and their bends.</summary>
-    private static void ScaleFinger(Finger finger, double total)
-    {
-        total = Math.Clamp(total, 0.05, 1.5);
-        double now = finger.TotalLength;
-        if (now <= 1e-9) { finger.SetStraight(total, 0); return; }
-        foreach (var ph in finger.Phalanges) ph.Length *= total / now;
-    }
-
-    private static string PalmPointName(int i) => i switch
-    {
-        0 => "手首（小指側）",
-        1 => "小指球（手首寄りの小指側のふくらみ）",
-        2 => "小指側のふち",
-        3 => "親指と人差し指の間",
-        4 => "母指球（親指の付け根のふくらみ）",
-        _ => "手首（親指側）",
-    };
 
     private static string ContourName(string id) => PartCatalog.OfContour(id)?.ContourLabel(id) ?? id;
 
@@ -609,5 +541,5 @@ public sealed class EditorSession
 
     private Handle? FindSame(Handle h) => Scene.Handles.FirstOrDefault(x =>
         x.Kind == h.Kind && x.ContourId == h.ContourId && x.Index == h.Index && x.Landmark == h.Landmark &&
-        x.Joint == h.Joint && x.View == h.View && x.Sub == h.Sub);
+        x.Joint == h.Joint && x.View == h.View);
 }

@@ -67,7 +67,7 @@ public class FootSoleTests
         var h = s.Scene.Handles.First(x => x.Kind == HandleKind.SoleProfile && x.Index == 1);
         s.BeginDrag(h);
         s.DragTo(h.Position + new Vec2(0, -2)); // up by 2 mm
-        Assert.Equal(BlueprintGenerator.DefaultFootSole(420).Profile[1].Lift + 2, s.Blueprint.FootSole.Profile[1].Lift, 6);
+        Assert.Equal(BlueprintGenerator.DefaultFootSole(New()).Profile[1].Lift + 2, s.Blueprint.FootSole.Profile[1].Lift, 6);
         s.DragTo(h.Position + new Vec2(0, 50));
         Assert.Equal(0, s.Blueprint.FootSole.Profile[1].Lift);
         // Cannot pass its neighbor
@@ -81,12 +81,13 @@ public class FootSoleTests
         var s = new EditorSession(New());
         var f = FootGeometry.Frame(s.Blueprint)!;
         var h = s.Scene.Handles.First(x => x.Kind == HandleKind.SoleOutline && x.Index == 3);
+        double before = s.Blueprint.FootSole.Outline[3].S;
         s.BeginDrag(h);
         s.DragTo(h.Position + new Vec2(0, 1000)); // far outward: clamped to the front view's width
         Assert.Equal(1, s.Blueprint.FootSole.Outline[3].S);
         Assert.Equal(f.OuterWidth, FootGeometry.Frame(s.Blueprint)!.OuterWidth, 9);
         s.Undo();
-        Assert.Equal(ProportionTable.SoleOutline[3].S, s.Blueprint.FootSole.Outline[3].S);
+        Assert.Equal(before, s.Blueprint.FootSole.Outline[3].S);
     }
 
     [Fact]
@@ -95,7 +96,7 @@ public class FootSoleTests
         var s = new EditorSession(New());
         var f = FootGeometry.Frame(s.Blueprint)!;
         var sole = s.Scene.Handles.Where(x => x.Kind == HandleKind.SoleOutline).ToList();
-        Assert.Equal(ProportionTable.SoleOutline.Count, sole.Count);
+        Assert.Equal(ToeTests.SoleOutlineCount, sole.Count);
         Assert.All(sole, h => Assert.True(h.Position.Y > 0, "足裏より下に置く"));
         Assert.Equal(s.Scene.SideShift + f.ToeZ, sole.Max(h => h.Position.X), 6);
         Assert.Equal(s.Scene.SideShift + f.HeelZ, sole.Min(h => h.Position.X), 6);
@@ -118,7 +119,7 @@ public class FootSoleTests
         var json = JsonNode.Parse(BlueprintJson.Serialize(New()))!.AsObject();
         json.Remove("footSole");
         var bp = BlueprintJson.Deserialize(json.ToJsonString());
-        Assert.Equal(ProportionTable.SoleOutline.Count, bp.FootSole.Outline.Count);
+        Assert.Equal(ToeTests.SoleOutlineCount, bp.FootSole.Outline.Count);
         Assert.Equal(ProportionTable.SoleProfile.Count, bp.FootSole.Profile.Count);
     }
 }

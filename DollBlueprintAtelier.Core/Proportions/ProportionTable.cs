@@ -175,7 +175,7 @@ public static class ProportionTable
     /// side: u along the foot (0 heel, 1 toe tip), s across it (1 = widest outer side of the front view, −1 = widest
     /// inner side). Widest at the ball of the foot, narrow at the inner arch, the big toe furthest forward.
     /// </summary>
-    public static readonly IReadOnlyList<(double U, double S)> SoleOutline = new[]
+    public static readonly IReadOnlyList<(double U, double S)> LegacySoleOutline = new[]
     {
         (0.00, 0.00),
         (0.06, 0.50),
@@ -191,7 +191,45 @@ public static class ProportionTable
         (0.05, -0.42),
     };
 
-    /// <summary>Palm points (D12): wrist thumb side, wrist little-finger side, little-finger edge, web. (u, s) as in the palm shape.</summary>
+    /// <summary>
+    /// The default sole outline with separate toes (D14): <see cref="SoleOutlineOuter"/>, then the five toes from the
+    /// little toe to the big toe, then <see cref="SoleOutlineInner"/>. Above: the outline before toes (D9), kept so an
+    /// untouched older sole can be recognized and given toes.
+    /// </summary>
+    public static readonly IReadOnlyList<(double U, double S)> SoleOutlineOuter = new[]
+    {
+        (0.00, 0.00),
+        (0.06, 0.50),
+        (0.30, 0.60),
+        (0.66, 0.95),
+    };
+
+    public static readonly IReadOnlyList<(double U, double S)> SoleOutlineInner = new[]
+    {
+        (0.72, -1.00),
+        (0.48, -0.55),
+        (0.20, -0.62),
+        (0.05, -0.42),
+    };
+
+    /// <summary>
+    /// Toes from the little toe to the big toe (D14): tip (u, s) as in the sole outline, length (fraction of the foot's
+    /// length), width (fraction of its width), angle (degrees from straight ahead, positive toward the outer side).
+    /// The big toe is furthest forward.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Id, double U, double S, double Length, double Width, double Angle)> Toes = new[]
+    {
+        ("little", 0.87, 0.74, 0.07, 0.12, -8.0),
+        ("fourth", 0.92, 0.48, 0.075, 0.12, -5.0),
+        ("third", 0.955, 0.22, 0.08, 0.13, -3.0),
+        ("second", 0.985, -0.03, 0.085, 0.14, -1.0),
+        ("big", 1.00, -0.54, 0.11, 0.25, 1.0),
+    };
+
+    /// <summary>
+    /// The default hand outline (D14) is built from these palm points and fingers (D12, D13). Palm points: wrist thumb
+    /// side, wrist little-finger side, little-finger edge, web. (u, s) as in the hand outline.
+    /// </summary>
     public static readonly (double U, double S) PalmWristThumb = (0.00, 0.60);
     public static readonly (double U, double S) PalmWristLittle = (0.00, -0.62);
     public static readonly (double U, double S) PalmLittleEdge = (0.35, -0.98);

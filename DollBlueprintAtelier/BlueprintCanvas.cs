@@ -89,7 +89,6 @@ public sealed class BlueprintCanvas : FrameworkElement
                 case HandleKind.SoleProfile:
                 case HandleKind.SoleOutline:
                 case HandleKind.PalmPoint:
-                case HandleKind.FingerTip:
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
                         new Pen(new SolidColorBrush(Color.FromRgb(30, 70, 160)), 1.5), p, HandleRadiusPx, HandleRadiusPx);
                     break;
@@ -113,14 +112,6 @@ public sealed class BlueprintCanvas : FrameworkElement
                 case HandleKind.JointDiameter:
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(190, 110, 40)),
                         null, p, 3, 3);
-                    break;
-                case HandleKind.FingerKnuckle:
-                    dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(210, 225, 250)),
-                        new Pen(new SolidColorBrush(Color.FromRgb(30, 70, 160)), 1.2), p, HandleRadiusPx - 1.5, HandleRadiusPx - 1.5);
-                    break;
-                case HandleKind.FingerBase:
-                    dc.DrawRectangle(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
-                        new Pen(new SolidColorBrush(Color.FromRgb(30, 70, 160)), 1.2), new Rect(p.X - 3, p.Y - 3, 6, 6));
                     break;
                 case HandleKind.Section:
                     dc.DrawRectangle(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(40, 140, 90)),
@@ -292,8 +283,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
 
     private static bool Same(Handle? a, Handle? b) => a is not null && b is not null &&
-        a.Kind == b.Kind && a.ContourId == b.ContourId && a.Index == b.Index && a.Landmark == b.Landmark && a.Joint == b.Joint && a.View == b.View &&
-        a.Sub == b.Sub;
+        a.Kind == b.Kind && a.ContourId == b.ContourId && a.Index == b.Index && a.Landmark == b.Landmark && a.Joint == b.Joint && a.View == b.View;
 
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {

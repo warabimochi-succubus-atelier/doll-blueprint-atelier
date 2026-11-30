@@ -7,15 +7,14 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
-public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, FingerBase, FingerKnuckle, FingerTip }
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint }
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
 /// −height), shared by both views; the side view is shifted right by <see cref="EditorScene.SideShift"/>.
 /// </summary>
-/// <param name="Sub">Finger knuckle and tip handles: the phalanx whose end the handle is (D13).</param>
 public sealed record Handle(HandleKind Kind, Vec2 Position, string? ContourId = null, int Index = -1,
-    LandmarkId Landmark = default, JointId Joint = default, ViewKind View = ViewKind.Front, int Sub = -1);
+    LandmarkId Landmark = default, JointId Joint = default, ViewKind View = ViewKind.Front);
 
 /// <summary>
 /// A draft to draw behind a view (SPEC 5.1): the straightened image fills <see cref="WorldRect"/> (world mm, y down),
@@ -161,7 +160,7 @@ public sealed class EditorScene
     }
 
     /// <summary>
-    /// The palm shape (SPEC 6.3, D11) right of the side view, at the hand's height: wrist and fingertips line up with
+    /// The hand outline (SPEC 6.3, D11, D14) right of the side view, at the hand's height: wrist and fingertips line up with
     /// the side view's hand. Thumb side to the right (the side view's front). Its size comes from the side view.
     /// </summary>
     private void AddPalmView(Blueprint bp)
@@ -185,20 +184,9 @@ public sealed class EditorScene
         Items.Add(new TextItem(Map(new Vec2(f.FrontWidth + 6, f.WristY - f.Length * 0.15)), "親指側", 11, TextAnchor.Start, Rgb.Gray(90)));
         if (!editable) return;
 
-        var palmPoints = bp.Palm.PalmPoints.ToList();
-        for (int i = 0; i < palmPoints.Count; i++)
-            Handles.Add(new Handle(HandleKind.PalmPoint, Map(HandGeometry.OutlinePoint(f, palmPoints[i])), Index: i, View: ViewKind.Side));
-        var fingerLine = new StrokeStyle(1, Rgb.Gray(170), new[] { 2.0, 2.0 });
-        for (int i = 0; i < bp.Palm.Fingers.Count; i++)
-        {
-            var fs = HandGeometry.Shape(f, bp.Palm.Fingers[i]);
-            for (int k = 1; k < fs.Points.Count; k++)
-                Items.Add(new PathItem(PathData.Line(Map(fs.Points[k - 1]), Map(fs.Points[k])), fingerLine));
-            Handles.Add(new Handle(HandleKind.FingerBase, Map(fs.Base), Index: i, View: ViewKind.Side));
-            for (int k = 1; k < fs.Points.Count; k++)
-                Handles.Add(new Handle(k == fs.Points.Count - 1 ? HandleKind.FingerTip : HandleKind.FingerKnuckle,
-                    Map(fs.Points[k]), Index: i, View: ViewKind.Side, Sub: k - 1));
-        }
+        var points = HandGeometry.OutlinePoints(bp, f);
+        for (int i = 0; i < points.Count; i++)
+            Handles.Add(new Handle(HandleKind.PalmPoint, Map(points[i]), Index: i, View: ViewKind.Side));
     }
 
     /// <summary>
