@@ -50,6 +50,7 @@ public static class BlueprintGenerator
         foreach (var part in PartCatalog.All) AddPartDefaults(bp, part);
         bp.FootSole = DefaultFootSole(bp);
         bp.Palm = DefaultPalm(bp);
+        bp.Eye = EyeGeometry.Default(bp);
     }
 
     private static ShapePoint Sp((double U, double S) p) => new(p.U, p.S);
@@ -207,6 +208,12 @@ public static class BlueprintGenerator
                 if (p.S is { } s) p.X = s >= 0 ? s * front : s * back;
                 p.S = null;
             }
+            added = true;
+        }
+        // Files saved before the placeholder eyes (D16)
+        if (bp.Eye is null)
+        {
+            bp.Eye = EyeGeometry.Default(bp);
             added = true;
         }
         // The hand's side view is its outline now (D15): the old side contours go, once the conversions above used them

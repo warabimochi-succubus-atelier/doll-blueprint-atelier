@@ -118,6 +118,25 @@ public sealed class BlueprintCanvas : FrameworkElement
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(190, 110, 40)),
                         null, p, 3, 3);
                     break;
+                case HandleKind.EyeCenter:
+                {
+                    var eyePen = new Pen(new SolidColorBrush(Color.FromRgb(90, 60, 130)), 1.5);
+                    var fill = selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White;
+                    var diamond = new StreamGeometry();
+                    using (var g = diamond.Open())
+                    {
+                        g.BeginFigure(new Point(p.X, p.Y - 5), true, true);
+                        g.LineTo(new Point(p.X + 5, p.Y), true, false);
+                        g.LineTo(new Point(p.X, p.Y + 5), true, false);
+                        g.LineTo(new Point(p.X - 5, p.Y), true, false);
+                    }
+                    dc.DrawGeometry(fill, eyePen, diamond);
+                    break;
+                }
+                case HandleKind.EyeSize:
+                    dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(90, 60, 130)),
+                        null, p, 3, 3);
+                    break;
                 case HandleKind.Section:
                     dc.DrawRectangle(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(40, 140, 90)),
                         null, new Rect(p.X - 3, p.Y - 3, 6, 6));
