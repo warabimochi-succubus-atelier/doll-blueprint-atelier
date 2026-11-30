@@ -129,7 +129,12 @@ public sealed class BlueprintCanvas : FrameworkElement
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(190, 110, 40)),
                         null, p, 3, 3);
                     break;
+                case HandleKind.JawPoint:
+                    dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
+                        new Pen(new SolidColorBrush(Color.FromRgb(90, 60, 130)), 1.3), p, SmallHandleRadiusPx, SmallHandleRadiusPx);
+                    break;
                 case HandleKind.EyeCenter:
+                case HandleKind.MouthCenter:
                 {
                     var eyePen = new Pen(new SolidColorBrush(Color.FromRgb(90, 60, 130)), 1.5);
                     var fill = selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White;
@@ -145,6 +150,7 @@ public sealed class BlueprintCanvas : FrameworkElement
                     break;
                 }
                 case HandleKind.EyeSize:
+                case HandleKind.MouthSize:
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(90, 60, 130)),
                         null, p, 3, 3);
                     break;

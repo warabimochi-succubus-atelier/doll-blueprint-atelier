@@ -148,6 +148,12 @@ public partial class MainWindow : Window
         SelectionFields.Children.Clear();
         foreach (var v in _session.SelectedValues())
             SelectionFields.Children.Add(ValueRow(v, "0.0"));
+        foreach (var a in _session.SelectedActions())
+        {
+            var button = new Button { Content = a.Label, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+            button.Click += (_, _) => { a.Run(); Autosave(); };
+            SelectionFields.Children.Add(button);
+        }
         DeletePointsButton.IsEnabled = _session.Selection.Any(Editing.EditorSession.Groupable);
         UpdateTitle();
     }

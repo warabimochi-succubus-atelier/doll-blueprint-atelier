@@ -51,6 +51,7 @@ public static class BlueprintGenerator
         bp.FootSole = DefaultFootSole(bp);
         bp.Palm = DefaultPalm(bp);
         bp.Eye = EyeGeometry.Default(bp);
+        bp.Face = FaceGeometry.Default(bp);
     }
 
     private static ShapePoint Sp((double U, double S) p) => new(p.U, p.S);
@@ -214,6 +215,12 @@ public static class BlueprintGenerator
         if (bp.Eye is null)
         {
             bp.Eye = EyeGeometry.Default(bp);
+            added = true;
+        }
+        // Files saved before the jaw line and mouth guides (D20)
+        if (bp.Face is null || bp.Face.JawFront.Count < 1 || bp.Face.JawSide.Count < 1)
+        {
+            bp.Face = FaceGeometry.Default(bp);
             added = true;
         }
         // The hand's side view is its outline now (D15): the old side contours go, once the conversions above used them

@@ -46,6 +46,7 @@ public static class PartSheetBuilder
         DrawView(items, bp, part, ViewKind.Side, MapSide);
         if (part == PartCatalog.Foot) DrawSoleView(items, bp, sideShift);
         if (part == PartCatalog.Head && bp.Eye is { } eye) DrawEyes(items, bp, eye, MapFront, MapSide);
+        if (part == PartCatalog.Head && bp.Face is { } face) DrawFace(items, bp, face, MapFront, MapSide);
 
         // Section heights (gauge positions)
         foreach (var s in bp.Sections.Where(s => s.Part == part.Id))
@@ -80,8 +81,8 @@ public static class PartSheetBuilder
                 (part.OtherJoints.Count > 0 ? "点線の円は肩・股関節などの位置です。" : ""));
         string axis = part.BottomJoint is null ? "関節の中心を通る鉛直線" : "関節の中心を結ぶ軸";
         notes.Add($"太い実線が切り取り線、一点鎖線が中心線（{axis}）、灰色の円が関節球（直径つき）。{part.CutNote}");
-        if (part == PartCatalog.Head && bp.Eye is not null)
-            notes.Add("細い線の目は仮の位置です（切り取り線ではありません）。目の穴の位置の目安にしてください。");
+        if (part == PartCatalog.Head && (bp.Eye is not null || bp.Face is not null))
+            notes.Add("細い線の目・あごの線（点線）・口は当たりです（切り取り線ではありません）。目の穴や顔の位置の目安にしてください。");
         if (part == PartCatalog.Foot)
             notes.Add("足裏の形（側面図の下）は、長さを側面図、幅を正面図の一番広いところに合わせています。");
         if (part.PalmSide)
@@ -209,6 +210,19 @@ public static class PartSheetBuilder
         Draw(EyeGeometry.Front(front, eye.Width, 1), mapFront);
         Draw(EyeGeometry.Front(new Vec2(-front.X, front.Y), eye.Width, -1), mapFront);
         Draw(EyeGeometry.Side(EyeGeometry.Center(bp, eye, ViewKind.Side), eye.Width), mapSide);
+    }
+
+    /// <summary>The jaw line (dashed) and the mouth (SPEC 6.3, D20) as thin guides, not cut lines.</summary>
+    private static void DrawFace(List<DrawItem> items, Blueprint bp, FaceGuide face, Func<Vec2, Vec2> mapFront, Func<Vec2, Vec2> mapSide)
+    {
+        var jaw = new StrokeStyle(0.15, Rgb.Gray(110), new[] { 1.2, 0.6 });
+        var mouth = new StrokeStyle(0.2, Rgb.Gray(100));
+        PathData Path(IEnumerable<CubicBezier> curve, Func<Vec2, Vec2> map) =>
+            new PathData().AppendBeziers(curve.Select(b => MapBezier(b, map)), false);
+        items.Add(new PathItem(Path(FaceGeometry.JawFront(bp, face), mapFront), jaw));
+        items.Add(new PathItem(Path(FaceGeometry.JawSide(bp, face), mapSide), jaw));
+        items.Add(new PathItem(Path(new[] { FaceGeometry.MouthFront(bp, face) }, mapFront), mouth));
+        items.Add(new PathItem(Path(new[] { FaceGeometry.MouthSide(bp, face) }, mapSide), mouth));
     }
 
     /// <summary>Gap between the side view's sole line and the sole view on the sheet, mm.</summary>
