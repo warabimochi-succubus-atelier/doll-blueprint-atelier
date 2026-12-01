@@ -12,7 +12,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class EarTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     [Fact]
     public void Default_ear_is_behind_the_face_between_eyes_and_chin_and_shows_on_both_sides_in_front()

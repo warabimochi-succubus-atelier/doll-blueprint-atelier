@@ -8,7 +8,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class AddDeletePointTests
 {
-    private static EditorSession NewSession() => new(BlueprintGenerator.Create("1/4", 6.5));
+    private static EditorSession NewSession() => new(BlueprintGenerator.Create(420, 6.5));
 
     /// <summary>The middle of the curve between handles i and i + 1 of a group, in world space.</summary>
     private static Vec2 MidCurve(EditorSession s, HandleKind kind, string? contourId, int i, bool closed = false)
@@ -117,7 +117,7 @@ public class AddDeletePointTests
     [Fact]
     public void Default_hand_has_fewer_points_than_before_and_still_five_fingertips()
     {
-        var bp = BlueprintGenerator.Create("1/4", 6.5);
+        var bp = BlueprintGenerator.Create(420, 6.5);
         Assert.Equal(FingerTests.HandPointCount, bp.Palm.Points.Count);
         Assert.True(bp.Palm.Points.Count < FingerTests.LegacyHandPointCount);
         var f = HandGeometry.Frame(bp)!;

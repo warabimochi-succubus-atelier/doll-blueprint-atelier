@@ -12,7 +12,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class ArmTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     [Fact]
     public void Arm_lines_run_shoulder_elbow_wrist_fingertip_and_joints_sit_on_them()
@@ -146,7 +146,7 @@ public class PartVisibilityTests
     [Fact]
     public void Hidden_parts_have_no_handles_and_come_back()
     {
-        var s = new Editing.EditorSession(Proportions.BlueprintGenerator.Create("1/4", 6.5));
+        var s = new Editing.EditorSession(Proportions.BlueprintGenerator.Create(420, 6.5));
         s.SetPartVisible("upperarm", false);
         s.SetPartVisible("hand", false);
         Assert.DoesNotContain(s.Scene.Handles, h => h.ContourId?.StartsWith("upperarm.") == true);

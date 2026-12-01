@@ -9,14 +9,6 @@ namespace DollBlueprintAtelier.Proportions;
 /// </summary>
 public static class ProportionTable
 {
-    /// <summary>Total heights of the scale presets, mm.</summary>
-    public static readonly IReadOnlyDictionary<string, double> ScalePresets = new Dictionary<string, double>
-    {
-        ["1/3"] = 600,
-        ["1/4"] = 420,
-        ["1/6"] = 270,
-    };
-
     /// <summary>
     /// Height of each reference line as a fraction of the chin height (sole = 0, chin = 1). The head (crown to chin)
     /// comes from the heads-tall value, so the body keeps its shape when the head size changes.

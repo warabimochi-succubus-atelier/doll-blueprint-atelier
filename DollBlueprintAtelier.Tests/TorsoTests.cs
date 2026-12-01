@@ -12,7 +12,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class TorsoTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     [Fact]
     public void Torso_parts_are_symmetric_with_no_inner_front_contour()

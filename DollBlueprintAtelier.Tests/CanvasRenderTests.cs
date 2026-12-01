@@ -18,7 +18,7 @@ public class CanvasRenderTests
         {
             try
             {
-                var session = new EditorSession(BlueprintGenerator.Create("1/4", 6.5));
+                var session = new EditorSession(BlueprintGenerator.Create(420, 6.5));
                 var canvas = new BlueprintCanvas();
                 canvas.Measure(new Size(1000, 800));
                 canvas.Arrange(new Rect(0, 0, 1000, 800));

@@ -12,7 +12,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class HeadTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     [Fact]
     public void Head_runs_from_the_neck_joint_to_the_crown_and_is_symmetric()
@@ -66,7 +66,7 @@ public class HeadTests
 
 public class FingerTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     /// <summary>
     /// The default hand (D18): palm points (6) and 7 points per finger (base corners, the ends of the round tip, three
@@ -171,7 +171,7 @@ public class FingerTests
 
 public class ToeTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     /// <summary>Outer side (4), five toes of 7 points less one per cleft between them, inner side (4).</summary>
     public static readonly int SoleOutlineCount = ProportionTable.SoleOutlineOuter.Count + 7 * ProportionTable.Toes.Count -
@@ -212,7 +212,7 @@ public class PartLockTests
     [Fact]
     public void Locked_part_is_drawn_without_handles_and_unlocks_again()
     {
-        var s = new EditorSession(BlueprintGenerator.Create("1/4", 6.5));
+        var s = new EditorSession(BlueprintGenerator.Create(420, 6.5));
         int outlinesBefore = s.Scene.Items.OfType<PathItem>().Count();
         s.SetPartEditable("upperarm", false);
         s.SetPartEditable("hand", false);
@@ -229,7 +229,7 @@ public class PartLockTests
 
 public class PalmSideTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     [Fact]
     public void D14_file_with_side_contours_and_fraction_points_converts_to_mm()
@@ -268,7 +268,7 @@ public class PalmSideTests
 
 public class MultiSelectTests
 {
-    private static EditorSession NewSession() => new(BlueprintGenerator.Create("1/4", 6.5));
+    private static EditorSession NewSession() => new(BlueprintGenerator.Create(420, 6.5));
 
     [Fact]
     public void Ctrl_click_adds_outline_points_and_dragging_one_moves_them_all()

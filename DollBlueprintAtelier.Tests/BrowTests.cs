@@ -12,7 +12,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class BrowTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     [Fact]
     public void Default_brows_sit_over_the_eyes_and_are_mirrored()
@@ -45,7 +45,7 @@ public class BrowTests
         s.BeginDrag(tail);
         s.DragTo(new Vec2(c.X + 7, -(c.Y + 1)));
         s.EndDrag();
-        Assert.Equal(14, bp.Brow.Width, 6);
+        Assert.Equal(14, bp.Brow!.Width, 6);
         Assert.Equal(2, bp.Brow.Tilt, 6);
         s.Select(s.Scene.Handles.Single(h => h.Kind == HandleKind.BrowCenter));
         Assert.StartsWith("眉の当たり", s.SelectedTitle());

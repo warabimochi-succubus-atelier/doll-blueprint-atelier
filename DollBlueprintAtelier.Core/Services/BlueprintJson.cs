@@ -80,6 +80,8 @@ public static class BlueprintJson
         _ = fromVersion;
         // Cross-section gauges were removed (SPEC 11.1 D24): drop their heights so saving does not carry them along
         obj.Remove("sections");
+        // Scale presets were removed (SPEC 11.1 D25): the design is set by the total height and heads-tall value
+        (obj["params"] as JsonObject)?.Remove("scalePreset");
     }
 
     /// <summary>Deep copy through JSON (used for undo snapshots).</summary>

@@ -25,7 +25,7 @@ public class PageImageTests
             {
                 string dir = Path.Combine(SheetTests.FindRepoRoot(), "SampleOutputs");
                 Directory.CreateDirectory(dir);
-                var bp = BlueprintGenerator.Create("1/4", 6.5);
+                var bp = BlueprintGenerator.Create(420, 6.5);
                 foreach (var part in new[] { PartCatalog.Head, PartCatalog.Hand, PartCatalog.Foot })
                 {
                     var page = OutputDocument.ForPart(bp, part, new DateOnly(2026, 11, 30))[0];

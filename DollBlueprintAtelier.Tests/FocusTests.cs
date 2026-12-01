@@ -7,7 +7,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class FocusTests
 {
-    private static EditorSession NewSession() => new(BlueprintGenerator.Create("1/4", 6.5));
+    private static EditorSession NewSession() => new(BlueprintGenerator.Create(420, 6.5));
 
     [Fact]
     public void Focusing_a_part_locks_the_others_but_keeps_them_in_view()

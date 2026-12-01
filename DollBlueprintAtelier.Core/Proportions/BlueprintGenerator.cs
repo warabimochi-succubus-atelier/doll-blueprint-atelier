@@ -4,21 +4,24 @@ using DollBlueprintAtelier.Parts;
 
 namespace DollBlueprintAtelier.Proportions;
 
-/// <summary>Builds the starting skeleton from the scale and heads-tall value (SPEC 4.5).</summary>
+/// <summary>Builds the starting skeleton from the total height and heads-tall value (SPEC 4.5).</summary>
 public static class BlueprintGenerator
 {
     public const double MinTotalHeight = 50;
     public const double MaxTotalHeight = 2000;
     public const double MinHeadsTall = 2;
     public const double MaxHeadsTall = 10;
+    /// <summary>Total height of a new design, mm (SPEC 11.1 D3).</summary>
+    public const double DefaultTotalHeight = 420;
+    /// <summary>Heads-tall value of a new design (SPEC 11.1 D3).</summary>
+    public const double DefaultHeadsTall = 6.5;
 
-    /// <summary>A new design for a preset ("1/3", "1/4", "1/6") or "custom" with <paramref name="totalHeight"/>.</summary>
-    public static Blueprint Create(string scalePreset, double headsTall, double? totalHeight = null)
+    /// <summary>A new design from the total height (mm) and heads-tall value.</summary>
+    public static Blueprint Create(double totalHeight = DefaultTotalHeight, double headsTall = DefaultHeadsTall)
     {
-        double h = totalHeight ?? (ProportionTable.ScalePresets.TryGetValue(scalePreset, out double preset) ? preset : 420);
         var bp = new Blueprint
         {
-            Params = new DesignParams { ScalePreset = scalePreset, TotalHeight = h, HeadsTall = headsTall },
+            Params = new DesignParams { TotalHeight = totalHeight, HeadsTall = headsTall },
         };
         Regenerate(bp);
         return bp;
