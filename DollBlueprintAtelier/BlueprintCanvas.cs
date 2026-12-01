@@ -149,9 +149,24 @@ public sealed class BlueprintCanvas : FrameworkElement
                         new Pen(new SolidColorBrush(Color.FromRgb(190, 110, 40)), 1.2), new Rect(p.X - 3.5, p.Y - 3.5, 7, 7));
                     break;
                 case HandleKind.JointDiameter:
-                    dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(190, 110, 40)),
-                        null, p, 3, 3);
+                {
+                    // A dot with a small ↔ across it: dragged sideways, it sets the joint's diameter
+                    var fill = selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(190, 110, 40));
+                    var arrows = new StreamGeometry();
+                    using (var g = arrows.Open())
+                    {
+                        foreach (int s in new[] { -1, 1 })
+                        {
+                            g.BeginFigure(new Point(p.X + s * 10, p.Y), true, true);
+                            g.LineTo(new Point(p.X + s * 6.5, p.Y - 3), true, false);
+                            g.LineTo(new Point(p.X + s * 6.5, p.Y + 3), true, false);
+                        }
+                    }
+                    dc.DrawLine(new Pen(fill, 1), new Point(p.X - 7, p.Y), new Point(p.X + 7, p.Y));
+                    dc.DrawGeometry(fill, null, arrows);
+                    dc.DrawEllipse(fill, new Pen(Brushes.White, 1), p, 3.5, 3.5);
                     break;
+                }
                 case HandleKind.JawPoint:
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
                         new Pen(new SolidColorBrush(Color.FromRgb(90, 60, 130)), 1.3), p, SmallHandleRadiusPx, SmallHandleRadiusPx);
