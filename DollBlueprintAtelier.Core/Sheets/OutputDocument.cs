@@ -21,8 +21,7 @@ public static class OutputDocument
     public static DocumentInfo Info(Blueprint bp, DateOnly date)
     {
         var p = bp.Params;
-        string scale = p.ScalePreset == "custom" ? "任意" : p.ScalePreset;
-        string text = string.Create(CultureInfo.InvariantCulture, $"{scale}・全高 {p.TotalHeight:0.#} mm・{p.HeadsTall:0.##} 頭身");
+        string text = string.Create(CultureInfo.InvariantCulture, $"全高 {p.TotalHeight:0.#} mm・{p.HeadsTall:0.##} 頭身");
         return new DocumentInfo(bp.Meta.Name, text, date);
     }
 }

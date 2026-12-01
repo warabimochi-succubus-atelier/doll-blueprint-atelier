@@ -12,7 +12,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class FaceTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     [Fact]
     public void Jaw_grows_out_of_the_outline_points_and_runs_to_the_chin_mirrored()
@@ -150,7 +150,7 @@ public class FaceTests
 
 public class NoseTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     [Fact]
     public void Nose_tip_is_the_profiles_most_forward_point_between_mouth_and_eyes()

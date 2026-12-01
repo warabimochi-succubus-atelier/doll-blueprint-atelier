@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         CommandBindings.Add(new CommandBinding(SaveCommand, (_, _) => Save(false)));
         CommandBindings.Add(new CommandBinding(OpenCommand, (_, _) => Open_Click(this, new RoutedEventArgs())));
 
-        _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create("1/4", 6.5));
+        _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create());
         _session.Changed += (_, _) => RefreshPanel();
         Canvas.Session = _session;
         // One row per part: name, 表示 (shown), 編集 (editable). Locking keeps the outline visible without handles.
@@ -136,7 +136,6 @@ public partial class MainWindow : Window
         _updatingUi = true;
         var bp = _session.Blueprint;
         NameBox.Text = bp.Meta.Name;
-        SelectByTag(ScaleBox, bp.Params.ScalePreset);
         HeightBox.Text = bp.Params.TotalHeight.ToString("0.#", Inv);
         HeadsBox.Text = bp.Params.HeadsTall.ToString("0.##", Inv);
         SelectByTag(PaperBox, bp.Print.Paper.ToString());
@@ -318,14 +317,6 @@ public partial class MainWindow : Window
         Autosave();
     }
 
-    private void ScaleBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updatingUi || ScaleBox.SelectedItem is null) return;
-        string tag = SelectedTag(ScaleBox);
-        if (ProportionTable.ScalePresets.TryGetValue(tag, out double h)) HeightBox.Text = h.ToString("0.#", Inv);
-        HeightBox.IsReadOnly = tag != "custom";
-    }
-
     private void Regenerate_Click(object sender, RoutedEventArgs e)
     {
         if (!TryParse(HeightBox.Text, out double height) || height < BlueprintGenerator.MinTotalHeight || height > BlueprintGenerator.MaxTotalHeight)
@@ -343,7 +334,7 @@ public partial class MainWindow : Window
             return;
 
         var old = _session.Blueprint;
-        var bp = BlueprintGenerator.Create(SelectedTag(ScaleBox), heads, height);
+        var bp = BlueprintGenerator.Create(height, heads);
         bp.Meta = old.Meta;
         bp.Print = old.Print;
         _session.Replace(bp);
@@ -379,7 +370,7 @@ public partial class MainWindow : Window
     {
         if (!ConfirmDiscard()) return;
         _filePath = null;
-        _session.Replace(BlueprintGenerator.Create("1/4", 6.5), keepUndo: false);
+        _session.Replace(BlueprintGenerator.Create(), keepUndo: false);
         _session.IsDirty = false;
         Canvas.FitToView();
         Autosave();

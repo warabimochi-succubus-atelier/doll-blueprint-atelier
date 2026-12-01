@@ -18,7 +18,7 @@ public sealed class SheetSpec
 }
 
 /// <summary>Information printed in every page header.</summary>
-public sealed record DocumentInfo(string DesignName, string ScaleText, DateOnly Date);
+public sealed record DocumentInfo(string DesignName, string SizeText, DateOnly Date);
 
 /// <summary>How a sheet is split into pages (SPEC 6.2).</summary>
 public sealed record TilePlan(bool Landscape, int Columns, int Rows, RectMm Area, double ContentX, double ContentY,
@@ -222,7 +222,7 @@ public static class SheetComposer
         page.Items.Add(new TextItem(new Vec2(x, m + 4.5), sheet.Title, 4.2, Bold: true));
         page.Items.Add(new TextItem(new Vec2(page.WidthMm - m, m + 4.5), $"ページ {pageNo}/{pageTotal}{tile}", 2.6, TextAnchor.End));
         page.Items.Add(new TextItem(new Vec2(x, m + 9.5),
-            $"設計: {info.DesignName}｜{info.ScaleText}｜{Paper.Name(print.Paper)}｜出力 {info.Date:yyyy-MM-dd}｜Doll Blueprint Atelier", 2.5, Color: Rgb.Gray(60)));
+            $"設計: {info.DesignName}｜{info.SizeText}｜{Paper.Name(print.Paper)}｜出力 {info.Date:yyyy-MM-dd}｜Doll Blueprint Atelier", 2.5, Color: Rgb.Gray(60)));
         page.Items.Add(new TextItem(new Vec2(x, m + 14), PrintNotice, 2.6, Bold: true));
         double y = m + 18.2;
         var notes = sheet.Notes.ToList();

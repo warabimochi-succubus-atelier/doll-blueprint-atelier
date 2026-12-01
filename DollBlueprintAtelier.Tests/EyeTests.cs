@@ -12,7 +12,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class EyeTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     [Fact]
     public void Default_eyes_sit_inside_the_head_between_chin_and_crown()

@@ -8,7 +8,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class EditingTests
 {
-    private static EditorSession NewSession() => new(BlueprintGenerator.Create("1/4", 6.5));
+    private static EditorSession NewSession() => new(BlueprintGenerator.Create(420, 6.5));
 
     [Fact]
     public void Dragging_a_control_point_sets_offset_from_the_axis()

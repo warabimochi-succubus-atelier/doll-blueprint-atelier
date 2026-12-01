@@ -104,7 +104,7 @@ public class UnderlayRenderTests
             }
 
             // In the editor: front view, straightened, sole aligned to the bottom of the drawn knee + some margin
-            var session = new EditorSession(BlueprintGenerator.Create("1/4", 6.5));
+            var session = new EditorSession(BlueprintGenerator.Create(420, 6.5));
             session.ImportUnderlay(image, u, new[] { ViewKind.Front, ViewKind.Side });
             var front = session.Blueprint.Underlays[ViewKind.Front];
             Assert.Equal(1, front.Scale);

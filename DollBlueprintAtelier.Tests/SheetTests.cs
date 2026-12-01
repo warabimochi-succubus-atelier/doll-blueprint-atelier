@@ -27,7 +27,7 @@ public class SheetTests
     [Fact]
     public void Quarter_scale_thigh_fits_one_A4_page()
     {
-        var bp = BlueprintGenerator.Create("1/4", 6.5);
+        var bp = BlueprintGenerator.Create(420, 6.5);
         var pages = OutputDocument.ForPart(bp, PartCatalog.Thigh, Date);
         Assert.Single(pages);
         Assert.All(pages, p => Assert.Equal((210.0, 297.0), (p.WidthMm, p.HeightMm)));
@@ -36,7 +36,7 @@ public class SheetTests
     [Fact]
     public void Every_page_has_two_10cm_scales_and_the_print_notice()
     {
-        var bp = BlueprintGenerator.Create("1/3", 7, 1400); // large: forces tiling
+        var bp = BlueprintGenerator.Create(1400, 7); // large: forces tiling
         var pages = OutputDocument.ForPart(bp, PartCatalog.Thigh, Date);
         Assert.True(pages.Count > 2);
         foreach (var page in pages)
@@ -53,7 +53,7 @@ public class SheetTests
     [Fact]
     public void Paired_part_says_it_is_one_side_only()
     {
-        var bp = BlueprintGenerator.Create("1/4", 6.5);
+        var bp = BlueprintGenerator.Create(420, 6.5);
         var part = PartSheetBuilder.Build(bp, PartCatalog.Thigh);
         Assert.Contains(part.Notes, n => n.Contains("裏返して"));
     }
@@ -61,7 +61,7 @@ public class SheetTests
     [Fact]
     public void Pdf_has_actual_size_pages_and_no_fit_to_page()
     {
-        var bp = BlueprintGenerator.Create("1/4", 6.5);
+        var bp = BlueprintGenerator.Create(420, 6.5);
         var pages = OutputDocument.ForPart(bp, PartCatalog.Thigh, Date);
         using var ms = new MemoryStream();
         PdfExporter.Export(ms, pages, "test");
@@ -76,7 +76,7 @@ public class SheetTests
     [Fact]
     public void Svg_is_sized_in_millimetres()
     {
-        var bp = BlueprintGenerator.Create("1/4", 6.5);
+        var bp = BlueprintGenerator.Create(420, 6.5);
         var svg = SvgWriter.Write(OutputDocument.ForPart(bp, PartCatalog.Thigh, Date)[0]);
         Assert.Contains("width=\"210mm\" height=\"297mm\" viewBox=\"0 0 210 297\"", svg);
     }
@@ -89,8 +89,8 @@ public class SheetTests
         Directory.CreateDirectory(dir);
         foreach (var (name, bp) in new[]
         {
-            ("thigh-1-4", BlueprintGenerator.Create("1/4", 6.5)),
-            ("thigh-tiled", BlueprintGenerator.Create("custom", 7, 1400)),
+            ("thigh-1-4", BlueprintGenerator.Create(420, 6.5)),
+            ("thigh-tiled", BlueprintGenerator.Create(1400, 7)),
         })
         {
             var pages = OutputDocument.ForPart(bp, PartCatalog.Thigh, Date);

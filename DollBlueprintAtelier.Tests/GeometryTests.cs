@@ -40,7 +40,7 @@ public class GeometryTests
     [Fact]
     public void Preset_quarter_scale_gives_expected_landmarks()
     {
-        var bp = BlueprintGenerator.Create("1/4", 6.5);
+        var bp = BlueprintGenerator.Create(420, 6.5);
         Assert.Equal(420, bp.Y(LandmarkId.Crown));
         Assert.Equal(0, bp.Y(LandmarkId.Sole));
         Assert.Equal(420 - 420 / 6.5, bp.Y(LandmarkId.Chin), 6);
@@ -52,7 +52,7 @@ public class GeometryTests
     [Fact]
     public void Contour_follows_moved_reference_line_in_both_views()
     {
-        var bp = BlueprintGenerator.Create("1/4", 6.5);
+        var bp = BlueprintGenerator.Create(420, 6.5);
         var c = bp.Contours[PartCatalog.Thigh.FrontOuter];
         var s = bp.Contours[PartCatalog.Thigh.SideFront];
         double before = BlueprintGeometry.PointPosition(bp, c, c.Points[2]).Y;
@@ -66,7 +66,7 @@ public class GeometryTests
     [Fact]
     public void Section_at_a_control_point_matches_its_offsets()
     {
-        var bp = BlueprintGenerator.Create("1/4", 6.5);
+        var bp = BlueprintGenerator.Create(420, 6.5);
         var part = PartCatalog.Thigh;
         var p = bp.Contours[part.FrontOuter].Points[2];
         double y = BlueprintGeometry.PointY(bp, p);

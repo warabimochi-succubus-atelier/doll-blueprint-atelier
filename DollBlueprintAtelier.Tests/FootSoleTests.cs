@@ -12,7 +12,7 @@ namespace DollBlueprintAtelier.Tests;
 
 public class FootSoleTests
 {
-    private static Blueprint New() => BlueprintGenerator.Create("1/4", 6.5);
+    private static Blueprint New() => BlueprintGenerator.Create(420, 6.5);
 
     private static List<Vec2> SampleProfile(Blueprint bp)
     {

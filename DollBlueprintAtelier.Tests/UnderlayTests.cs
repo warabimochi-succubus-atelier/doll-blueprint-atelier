@@ -153,7 +153,7 @@ public class UnderlayTests
 
     private static EditorSession SessionWithDraft(out ViewKind[] views)
     {
-        var s = new EditorSession(BlueprintGenerator.Create("1/4", 6.5));
+        var s = new EditorSession(BlueprintGenerator.Create(420, 6.5));
         views = new[] { ViewKind.Front, ViewKind.Side };
         s.ImportUnderlay(new EmbeddedImage { PixelWidth = 1000, PixelHeight = 2000, Data = new string('A', 4000) }, new Underlay(), views);
         return s;

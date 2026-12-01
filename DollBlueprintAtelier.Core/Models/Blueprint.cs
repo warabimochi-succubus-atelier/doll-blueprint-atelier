@@ -69,8 +69,7 @@ public sealed class BlueprintMeta
 
 public sealed class DesignParams
 {
-    /// <summary>"1/3", "1/4", "1/6" or "custom".</summary>
-    public string ScalePreset { get; set; } = "1/4";
+    /// <summary>Total height, crown to sole, mm.</summary>
     public double TotalHeight { get; set; } = 420;
     public double HeadsTall { get; set; } = 6.5;
 }
