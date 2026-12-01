@@ -40,6 +40,9 @@
                     <Border Style="{StaticResource ToolbarSeparator}" />
 
                     <Button Content="⤢ 全体を表示" Click="Fit_Click" Margin="0,2,0,2" ToolTip="設計図の全体が収まるように表示します" />
+                    <CheckBox x:Name="ShowAllHandlesBox" Content="点をすべて表示" VerticalAlignment="Center" Margin="12,2,0,2"
+                              Checked="ShowAllHandles_Changed" Unchecked="ShowAllHandles_Changed"
+                              ToolTip="オフ：線を見やすくするため、点はカーソルのいちばん近くのものと選んだものだけを出します。&#x0a;オン：すべての点を出します" />
                 </WrapPanel>
             </DockPanel>
         </Border>
@@ -163,6 +166,7 @@
 
                     <GroupBox Style="{StaticResource Section}" Header="操作のしかた">
                         <TextBlock Style="{StaticResource Hint}" Margin="0" LineHeight="19">
+                            点はカーソルの近くに来ると現れます（「点をすべて表示」で全部を表示）<LineBreak />
                             左ドラッグ：点・基準線・関節を動かす<LineBreak />
                             何もないところから左ドラッグ：囲んだ点をまとめて選ぶ<LineBreak />
                             Ctrl／Shift＋クリック：点を選択に足す・はずす<LineBreak />

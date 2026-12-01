@@ -7,6 +7,9 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
+/// <summary>How many handles the editor shows (SPEC 5): only the ones near the cursor and selected, or all of them.</summary>
+public enum HandleDisplay { Nearest, All }
+
 public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, SoleProfile, SoleOutline, PalmPoint, EyeCenter, EyeSize, JawPoint, MouthCenter, MouthSize, EarCenter, EarSize, BrowCenter, BrowTail }
 
 /// <summary>
