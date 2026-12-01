@@ -65,7 +65,7 @@ public sealed class EditorScene
         Bounds = bounds;
     }
 
-    public static double SideShiftFor(Blueprint bp) => Math.Round(bp.Params.TotalHeight * 0.4);
+    public static double SideShiftFor(Blueprint bp) => Math.Round(bp.Params.TotalHeight * 0.3);
 
     public static EditorScene Build(Blueprint bp) => Build(bp, new HashSet<string>(), new HashSet<string>());
 
