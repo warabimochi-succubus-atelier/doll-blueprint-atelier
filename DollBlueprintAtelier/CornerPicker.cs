@@ -62,7 +62,8 @@ public sealed class CornerPicker : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(60, 60, 60)), null, new Rect(0, 0, ActualWidth, ActualHeight));
+        // The dark preview background of Doll Iris Atelier (BgDark in App.xaml)
+        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x1E, 0x20, 0x26)), null, new Rect(0, 0, ActualWidth, ActualHeight));
         if (_image is null) return;
         dc.DrawImage(_image, new Rect(_offset.X, _offset.Y, _image.PixelWidth * _scale, _image.PixelHeight * _scale));
         if (!PickingEnabled) return;

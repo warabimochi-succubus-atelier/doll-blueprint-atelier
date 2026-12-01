@@ -4,68 +4,97 @@
         xmlns:local="clr-namespace:DollBlueprintAtelier"
         Title="下書きを読み込む" Width="1100" Height="780" WindowStartupLocation="CenterOwner"
         Icon="Assets/AppIcon.ico"
+        Background="{StaticResource BgDark}" Foreground="{StaticResource TextPrimary}"
         FontFamily="Yu Gothic UI, Meiryo UI, Segoe UI" FontSize="13">
     <DockPanel>
-        <ScrollViewer DockPanel.Dock="Right" Width="320" VerticalScrollBarVisibility="Auto" Background="#F6F4F2">
-            <StackPanel Margin="12">
-                <TextBlock x:Name="FileNameText" FontWeight="Bold" TextWrapping="Wrap" />
+        <Border DockPanel.Dock="Right" Width="330" Background="{StaticResource BgMedium}" BorderBrush="{StaticResource BorderDark}" BorderThickness="1,0,0,0">
+            <DockPanel>
+                <!-- OK / Cancel stay in view however far the settings are scrolled -->
+                <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,1,0,0" Padding="10,8">
+                    <StackPanel>
+                        <TextBlock x:Name="MessageText" Foreground="{StaticResource TextWarning}" TextWrapping="Wrap" Margin="0,0,0,6">
+                            <!-- No empty line above the buttons while there is no message -->
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <WrapPanel HorizontalAlignment="Right">
+                            <Button Content="読み込む" Click="Ok_Click" IsDefault="True" Style="{StaticResource AccentButton}" />
+                            <Button Content="キャンセル" IsCancel="True" Margin="0,2,0,2" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="どの図の下書きにするか" />
-                <RadioButton x:Name="FrontRadio" Content="正面図" GroupName="View" IsChecked="True" Margin="0,2" />
-                <RadioButton x:Name="SideRadio" Content="側面図" GroupName="View" Margin="0,2" />
-                <RadioButton x:Name="BothRadio" Content="両方（1 枚に正面と側面が描いてある）" GroupName="View" Margin="0,2" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="10">
+                        <TextBlock x:Name="FileNameText" FontWeight="Bold" Foreground="{StaticResource TextAccent}" TextWrapping="Wrap" Margin="2,0,0,10" />
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="向き" />
-                <WrapPanel>
-                    <Button Content="左に 90° 回す" Click="RotateLeft_Click" />
-                    <Button Content="右に 90° 回す" Click="RotateRight_Click" />
-                </WrapPanel>
+                        <GroupBox Style="{StaticResource Section}" Header="どの図の下書きにするか">
+                            <StackPanel>
+                                <RadioButton x:Name="FrontRadio" Content="正面図" GroupName="View" IsChecked="True" Margin="0,2" />
+                                <RadioButton x:Name="SideRadio" Content="側面図" GroupName="View" Margin="0,2" />
+                                <RadioButton x:Name="BothRadio" Content="両方（1 枚に正面と側面が描いてある）" GroupName="View" Margin="0,2" />
+                            </StackPanel>
+                        </GroupBox>
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="ゆがみの補正" />
-                <CheckBox x:Name="RectifyCheck" Content="斜めから撮った写真を補正する" IsChecked="True"
-                          Checked="RectifyCheck_Changed" Unchecked="RectifyCheck_Changed" />
-                <StackPanel x:Name="RectifyPanel" Margin="0,6,0,0">
-                    <TextBlock TextWrapping="Wrap" Foreground="#444" FontSize="12">
-                        紙の四隅（または紙に描いた長方形の角）を<LineBreak />
-                        <Bold>左上 → 右上 → 右下 → 左下</Bold> の順にクリックします。<LineBreak />
-                        置いた点はドラッグで直せます。
-                    </TextBlock>
-                    <Button Content="角を置き直す" Click="ResetCorners_Click" HorizontalAlignment="Left" Margin="0,4,0,0" />
-                    <TextBlock Text="その長方形の実寸" Margin="0,8,0,2" />
-                    <ComboBox x:Name="RectPresetBox" SelectionChanged="RectPresetBox_SelectionChanged">
-                        <ComboBoxItem Content="A4 縦（210 × 297 mm）" Tag="210,297" />
-                        <ComboBoxItem Content="A4 横（297 × 210 mm）" Tag="297,210" />
-                        <ComboBoxItem Content="A3 縦（297 × 420 mm）" Tag="297,420" />
-                        <ComboBoxItem Content="B5 縦（182 × 257 mm）" Tag="182,257" />
-                        <ComboBoxItem Content="A5 縦（148 × 210 mm）" Tag="148,210" />
-                        <ComboBoxItem Content="はがき 縦（100 × 148 mm）" Tag="100,148" />
-                        <ComboBoxItem Content="Letter 縦（215.9 × 279.4 mm）" Tag="215.9,279.4" />
-                        <ComboBoxItem Content="任意（下に入力）" Tag="custom" />
-                    </ComboBox>
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="40" /><ColumnDefinition /><ColumnDefinition Width="40" /><ColumnDefinition />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="幅" VerticalAlignment="Center" />
-                        <TextBox x:Name="RectWidthBox" Grid.Column="1" Margin="0,0,6,0" />
-                        <TextBlock Grid.Column="2" Text="高さ" VerticalAlignment="Center" />
-                        <TextBox x:Name="RectHeightBox" Grid.Column="3" />
-                    </Grid>
-                    <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
-                               Text="単位は mm。補正した下書きはこの大きさの実寸で置かれます。" />
-                    <Button Content="補正後を確認" Click="Preview_Click" HorizontalAlignment="Left" Margin="0,8,0,0" />
-                    <Border BorderBrush="#CCC" BorderThickness="1" Margin="0,4,0,0" Height="260" Background="White">
-                        <Image x:Name="PreviewImage" Stretch="Uniform" />
-                    </Border>
-                </StackPanel>
+                        <GroupBox Style="{StaticResource Section}" Header="向き">
+                            <WrapPanel>
+                                <Button Content="↺ 左に 90° 回す" Click="RotateLeft_Click" />
+                                <Button Content="↻ 右に 90° 回す" Click="RotateRight_Click" />
+                            </WrapPanel>
+                        </GroupBox>
 
-                <TextBlock x:Name="MessageText" Foreground="#B03020" TextWrapping="Wrap" Margin="0,10,0,0" />
-                <WrapPanel Margin="0,10,0,0">
-                    <Button Content="読み込む" Click="Ok_Click" IsDefault="True" FontWeight="Bold" />
-                    <Button Content="キャンセル" IsCancel="True" />
-                </WrapPanel>
-            </StackPanel>
-        </ScrollViewer>
+                        <GroupBox Style="{StaticResource Section}" Header="ゆがみの補正">
+                            <StackPanel>
+                                <CheckBox x:Name="RectifyCheck" Content="斜めから撮った写真を補正する" IsChecked="True"
+                                          Checked="RectifyCheck_Changed" Unchecked="RectifyCheck_Changed" />
+                                <StackPanel x:Name="RectifyPanel" Margin="0,6,0,0">
+                                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12">
+                                        紙の四隅（または紙に描いた長方形の角）を<LineBreak />
+                                        <Bold Foreground="{StaticResource TextPrimary}">左上 → 右上 → 右下 → 左下</Bold> の順にクリックします。<LineBreak />
+                                        置いた点はドラッグで直せます。
+                                    </TextBlock>
+                                    <Button Content="角を置き直す" Click="ResetCorners_Click" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                                    <TextBlock Text="その長方形の実寸" Style="{StaticResource FieldLabel}" Margin="0,10,0,2" />
+                                    <ComboBox x:Name="RectPresetBox" SelectionChanged="RectPresetBox_SelectionChanged">
+                                        <ComboBoxItem Content="A4 縦（210 × 297 mm）" Tag="210,297" />
+                                        <ComboBoxItem Content="A4 横（297 × 210 mm）" Tag="297,210" />
+                                        <ComboBoxItem Content="A3 縦（297 × 420 mm）" Tag="297,420" />
+                                        <ComboBoxItem Content="B5 縦（182 × 257 mm）" Tag="182,257" />
+                                        <ComboBoxItem Content="A5 縦（148 × 210 mm）" Tag="148,210" />
+                                        <ComboBoxItem Content="はがき 縦（100 × 148 mm）" Tag="100,148" />
+                                        <ComboBoxItem Content="Letter 縦（215.9 × 279.4 mm）" Tag="215.9,279.4" />
+                                        <ComboBoxItem Content="任意（下に入力）" Tag="custom" />
+                                    </ComboBox>
+                                    <Grid Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="40" /><ColumnDefinition /><ColumnDefinition Width="40" /><ColumnDefinition />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="幅" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="RectWidthBox" Grid.Column="1" Margin="0,0,6,0" />
+                                        <TextBlock Grid.Column="2" Text="高さ" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="RectHeightBox" Grid.Column="3" />
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="単位は mm。補正した下書きはこの大きさの実寸で置かれます。" />
+                                    <Button Content="補正後を確認" Click="Preview_Click" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                                    <!-- The corrected photo is shown on white, as the paper it was drawn on -->
+                                    <Border BorderBrush="{StaticResource BorderDark}" BorderThickness="1" CornerRadius="4" Margin="0,4,0,0" Height="260" Background="White">
+                                        <Image x:Name="PreviewImage" Stretch="Uniform" Margin="2" />
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
         <local:CornerPicker x:Name="Picker" />
     </DockPanel>
 </Window>

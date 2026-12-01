@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ShowLogoAndVersion();
         CommandBindings.Add(new CommandBinding(UndoCommand, (_, _) => _session!.Undo()));
         CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => _session!.Redo()));
         CommandBindings.Add(new CommandBinding(SaveCommand, (_, _) => Save(false)));
@@ -49,7 +50,7 @@ public partial class MainWindow : Window
         PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
         for (int c = 0; c < header.Length; c++)
         {
-            var t = new TextBlock { Text = header[c], Foreground = System.Windows.Media.Brushes.Gray, FontSize = 11 };
+            var t = new TextBlock { Text = header[c], Foreground = ThemeBrush("TextMuted"), FontSize = 11 };
             Grid.SetColumn(t, c);
             PartVisibilityPanel.Children.Add(t);
         }
@@ -201,7 +202,7 @@ public partial class MainWindow : Window
             opacityRow.Children.Add(slider);
             box.Children.Add(opacityRow);
 
-            box.Children.Add(new TextBlock { Text = "大きさと位置を合わせる（下書きの上をクリック）", Margin = new Thickness(0, 6, 0, 2), Foreground = Brushes(0x44) });
+            box.Children.Add(new TextBlock { Text = "大きさと位置を合わせる（下書きの上をクリック）", Margin = new Thickness(0, 6, 0, 2), Foreground = ThemeBrush("TextSecondary") });
             var fitRow = new WrapPanel();
             fitRow.Children.Add(FitButton("足裏に合わせる", view, UnderlayFit.Sole));
             fitRow.Children.Add(FitButton("頭頂と足裏に合わせる", view, UnderlayFit.CrownAndSole));
@@ -245,8 +246,20 @@ public partial class MainWindow : Window
         return b;
     }
 
-    private static System.Windows.Media.SolidColorBrush Brushes(byte gray) =>
-        new(System.Windows.Media.Color.FromRgb(gray, gray, gray));
+    /// <summary>A color of the dark theme (App.xaml), for controls built in code.</summary>
+    private static System.Windows.Media.Brush ThemeBrush(string key) => (System.Windows.Media.Brush)Application.Current.FindResource(key);
+
+    /// <summary>The toolbar logo: the 64 px image of the app icon (an Image would pick its first, 16 px, frame) and the version.</summary>
+    private void ShowLogoAndVersion()
+    {
+        var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(
+            new Uri("pack://application:,,,/Assets/AppIcon.ico"),
+            System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        LogoImage.Source = decoder.Frames.Where(f => f.PixelWidth >= 56).OrderBy(f => f.PixelWidth).FirstOrDefault()
+            ?? decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
+        var version = typeof(MainWindow).Assembly.GetName().Version;
+        VersionText.Text = version is null ? "" : $"v{version.Major}.{version.Minor}.{version.Build}";
+    }
 
     /// <summary>A labeled number box that commits on Enter or when it loses focus.</summary>
     private DockPanel ValueRow(EditableValue v, string format)
