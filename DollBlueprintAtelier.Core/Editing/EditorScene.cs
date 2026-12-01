@@ -7,7 +7,7 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
-public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Section, SoleProfile, SoleOutline, PalmPoint, EyeCenter, EyeSize, JawPoint, MouthCenter, MouthSize, EarCenter, EarSize, BrowCenter, BrowTail }
+public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, SoleProfile, SoleOutline, PalmPoint, EyeCenter, EyeSize, JawPoint, MouthCenter, MouthSize, EarCenter, EarSize, BrowCenter, BrowTail }
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
@@ -57,7 +57,6 @@ public sealed class EditorScene
     public static readonly Rgb ContourColor = new(30, 70, 160);
     public static readonly Rgb MirrorColor = Rgb.Gray(175);
     public static readonly Rgb JointColor = new(190, 110, 40);
-    public static readonly Rgb SectionColor = new(40, 140, 90);
     public static readonly Rgb ArmLineColor = new(150, 100, 170);
 
     private EditorScene(double sideShift, RectMm bounds)
@@ -382,22 +381,6 @@ public sealed class EditorScene
                     Handles.Add(new Handle(HandleKind.ControlPoint, new Vec2(p.X + shift, -p.Y), id, i, View: view));
                 }
             }
-        }
-
-        // Section heights (gauge positions)
-        for (int i = 0; i < bp.Sections.Count; i++)
-        {
-            var s = bp.Sections[i];
-            if (s.Part != part.Id) continue;
-            double y = BlueprintGeometry.SectionY(bp, s);
-            var e = BlueprintGeometry.SectionAt(bp, part, y);
-            if (e is null) continue;
-            var style = new StrokeStyle(1, SectionColor, new[] { 3.0, 3.0 });
-            double x1 = e.CenterX + e.Width / 2 + 6, z1 = SideShift + e.CenterZ + e.Depth / 2 + 6;
-            Items.Add(new PathItem(PathData.Line(e.CenterX - e.Width / 2 - 6, -y, x1, -y), style));
-            Items.Add(new PathItem(PathData.Line(SideShift + e.CenterZ - e.Depth / 2 - 6, -y, z1, -y), style));
-            Items.Add(new TextItem(new Vec2(z1 + 2, -y + 4), $"断面{s.Label}", 12, TextAnchor.Start, SectionColor));
-            if (editable) Handles.Add(new Handle(HandleKind.Section, new Vec2(x1, -y), Index: i));
         }
     }
 

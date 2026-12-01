@@ -27,9 +27,6 @@ public sealed class Blueprint
     /// <summary>Contours by id, e.g. "thigh.front.outer" (see <see cref="Parts.PartCatalog"/>).</summary>
     public Dictionary<string, Contour> Contours { get; set; } = new();
 
-    /// <summary>Heights where cross-section gauges are made (SPEC 6.4).</summary>
-    public List<Section> Sections { get; set; } = new();
-
     /// <summary>The underside of the foot: curved side-view sole and the sole outline (SPEC 6.3, D9).</summary>
     public FootSole FootSole { get; set; } = new();
 
@@ -131,18 +128,6 @@ public sealed class ControlPoint
     }
 
     public ControlPoint Clone() => new(From, To, T, Offset);
-}
-
-/// <summary>A cross-section height for a gauge (SPEC 6.4).</summary>
-public sealed class Section
-{
-    /// <summary>Part id, e.g. "thigh".</summary>
-    public string Part { get; set; } = "";
-    /// <summary>Short label printed on the sheet ("A", "B", …).</summary>
-    public string Label { get; set; } = "";
-    public LandmarkId From { get; set; }
-    public LandmarkId To { get; set; }
-    public double T { get; set; }
 }
 
 public enum PaperKind { A4, A3, Letter }

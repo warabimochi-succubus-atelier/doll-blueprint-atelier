@@ -39,7 +39,7 @@ public class ArmTests
     }
 
     [Fact]
-    public void Upper_arm_and_forearm_meet_at_the_elbow_and_have_gauges()
+    public void Upper_arm_and_forearm_meet_at_the_elbow()
     {
         var bp = New();
         double elbow = bp.Y(LandmarkId.Elbow);
@@ -47,9 +47,6 @@ public class ArmTests
         var fore = BlueprintGeometry.SectionAt(bp, PartCatalog.Forearm, elbow)!;
         Assert.Equal(up.Width, fore.Width, 1);
         Assert.Equal(up.Depth, fore.Depth, 1);
-        Assert.Equal(new[] { "M", "N", "O" }, GaugeSheetBuilder.Gauges(bp, PartCatalog.UpperArm).Select(g => g.Section.Label));
-        Assert.Equal(new[] { "P", "Q", "R" }, GaugeSheetBuilder.Gauges(bp, PartCatalog.Forearm).Select(g => g.Section.Label));
-        Assert.Empty(GaugeSheetBuilder.Gauges(bp, PartCatalog.Hand));
     }
 
     private static List<Vec2> PalmSamples(Blueprint bp) =>
@@ -133,9 +130,6 @@ public class ArmTests
         var contours = json["contours"]!.AsObject();
         foreach (var id in PartCatalog.UpperArm.ContourIds.Concat(PartCatalog.Forearm.ContourIds).Concat(PartCatalog.Hand.ContourIds))
             contours.Remove(id);
-        var sections = json["sections"]!.AsArray();
-        for (int i = sections.Count - 1; i >= 0; i--)
-            if ((string)sections[i]!["part"]! is "upperarm" or "forearm") sections.RemoveAt(i);
 
         var back = BlueprintJson.Deserialize(json.ToJsonString());
         Assert.Equal(back.Y(LandmarkId.Waist) - 4, back.Y(LandmarkId.Elbow), 1);
@@ -144,7 +138,6 @@ public class ArmTests
         Assert.Equal(back.Y(LandmarkId.Crotch), back.Y(LandmarkId.Wrist), 1);
         Assert.True(back.Y(LandmarkId.Fingertip) < back.Y(LandmarkId.Wrist));
         Assert.False(back.Palm.IsEmpty);
-        Assert.Equal(21, back.Sections.Count);
     }
 }
 

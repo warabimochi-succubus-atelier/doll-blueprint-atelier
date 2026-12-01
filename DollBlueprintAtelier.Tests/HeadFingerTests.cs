@@ -35,15 +35,16 @@ public class HeadTests
         var head = BlueprintGeometry.SectionAt(bp, PartCatalog.Head, neck)!;
         var chest = BlueprintGeometry.SectionAt(bp, PartCatalog.Chest, neck)!;
         Assert.Equal(chest.Width, head.Width, 1);
-        var temples = BlueprintGeometry.SectionAt(bp, PartCatalog.Head, BlueprintGeometry.SectionY(bp, bp.Sections.First(s => s.Label == "T")))!;
+        var h = PartCatalog.Head;
+        double templeY = bp.Y(h.Bottom) + (bp.Y(h.Top) - bp.Y(h.Bottom)) * 0.55;
+        var temples = BlueprintGeometry.SectionAt(bp, h, templeY)!;
         Assert.True(temples.Width > 3 * head.Width);
     }
 
     [Fact]
-    public void Head_has_gauges_S_T_U_and_a_template_with_the_neck_joint()
+    public void Head_has_a_template_with_the_neck_joint()
     {
         var bp = New();
-        Assert.Equal(new[] { "S", "T", "U" }, GaugeSheetBuilder.Gauges(bp, PartCatalog.Head).Select(g => g.Section.Label));
         var sheet = PartSheetBuilder.Build(bp, PartCatalog.Head);
         Assert.Contains(sheet.Content.OfType<TextItem>(), t => t.Text.StartsWith("首関節 φ"));
         Assert.Contains(sheet.Notes, n => n.Contains("頭頂"));
@@ -58,12 +59,8 @@ public class HeadTests
         var json = JsonNode.Parse(BlueprintJson.Serialize(New()))!.AsObject();
         var contours = json["contours"]!.AsObject();
         foreach (var id in PartCatalog.Head.ContourIds) contours.Remove(id);
-        var sections = json["sections"]!.AsArray();
-        for (int i = sections.Count - 1; i >= 0; i--)
-            if ((string)sections[i]!["part"]! == "head") sections.RemoveAt(i);
         var back = BlueprintJson.Deserialize(json.ToJsonString());
         Assert.True(back.Contours.ContainsKey(PartCatalog.Head.SideFront));
-        Assert.Equal(21, back.Sections.Count);
     }
 }
 

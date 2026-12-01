@@ -74,11 +74,12 @@ public static class BlueprintJson
         }
     }
 
-    /// <summary>Brings an older file up to <see cref="Blueprint.CurrentSchemaVersion"/> (nothing to do yet).</summary>
+    /// <summary>Brings an older file up to <see cref="Blueprint.CurrentSchemaVersion"/>.</summary>
     private static void Migrate(JsonObject obj, int fromVersion)
     {
-        _ = obj;
         _ = fromVersion;
+        // Cross-section gauges were removed (SPEC 11.1 D24): drop their heights so saving does not carry them along
+        obj.Remove("sections");
     }
 
     /// <summary>Deep copy through JSON (used for undo snapshots).</summary>

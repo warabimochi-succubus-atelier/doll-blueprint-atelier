@@ -250,18 +250,4 @@ public static class ProportionTable
         ("index", 0.57, 0.50, 0.40, 0.20, 3.0),
         ("thumb", 0.30, 0.78, 0.34, 0.24, 30.0),
     };
-
-    /// <summary>Default gauge heights per part (t from the part's bottom line). Labels run on across parts.</summary>
-    public static readonly IReadOnlyDictionary<string, IReadOnlyList<(string Label, double T)>> Sections =
-        new Dictionary<string, IReadOnlyList<(string Label, double T)>>
-        {
-            ["head"] = new[] { ("S", 0.75), ("T", 0.55), ("U", 0.32) },
-            ["chest"] = new[] { ("G", 0.75), ("H", 0.55), ("I", 0.30) },
-            ["pelvis"] = new[] { ("J", 0.80), ("K", 0.55), ("L", 0.32) },
-            ["upperarm"] = new[] { ("M", 0.80), ("N", 0.50), ("O", 0.20) },
-            ["forearm"] = new[] { ("P", 0.75), ("Q", 0.45), ("R", 0.20) },
-            ["thigh"] = new[] { ("A", 0.75), ("B", 0.50), ("C", 0.25) },
-            ["shin"] = new[] { ("D", 0.70), ("E", 0.45), ("F", 0.20) },
-            // The foot has no gauges (SPEC 11.1 D8)
-        };
 }

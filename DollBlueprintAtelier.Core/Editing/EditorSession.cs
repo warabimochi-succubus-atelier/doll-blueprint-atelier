@@ -399,13 +399,6 @@ public sealed class EditorSession
                 j.Diameter = Math.Max(MinDiameterMm, 2 * Math.Abs(world.X - j.X));
                 break;
             }
-            case HandleKind.Section:
-            {
-                var s = bp.Sections[h.Index];
-                double y0 = bp.Y(s.From), y1 = bp.Y(s.To);
-                if (Math.Abs(y1 - y0) > 1e-9) s.T = Math.Clamp((y - y0) / (y1 - y0), 0.02, 0.98);
-                break;
-            }
             case HandleKind.SoleProfile when FootGeometry.Frame(bp) is { } f:
             {
                 var p = bp.FootSole.Profile[h.Index];
@@ -540,12 +533,6 @@ public sealed class EditorSession
                 list.Add(Value("側面の位置（＋が前）", "mm", () => j.Z, v => j.Z = v));
                 return list;
             }
-            case HandleKind.Section:
-            {
-                var s = bp.Sections[h.Index];
-                return new[] { Value($"{Names.Japanese(s.From)}→{Names.Japanese(s.To)} の位置", "%", () => s.T * 100,
-                    v => s.T = Math.Clamp(v / 100, 0.02, 0.98)) };
-            }
             case HandleKind.SoleProfile:
             {
                 var p = bp.FootSole.Profile[h.Index];
@@ -679,7 +666,6 @@ public sealed class EditorSession
             HandleKind.Landmark => $"基準線：{Names.Japanese(h.Landmark)}",
             HandleKind.ControlPoint => $"制御点：{ContourName(h.ContourId!)} {h.Index + 1} 番目" + JawNote(h),
             HandleKind.JointCenter or HandleKind.JointDiameter => $"関節：{Names.Japanese(h.Joint)}",
-            HandleKind.Section => $"断面{Blueprint.Sections[h.Index].Label} の高さ",
             HandleKind.SoleProfile => $"足裏の線（側面） {h.Index + 1} 番目",
             HandleKind.SoleOutline => $"足裏の形 {h.Index + 1} 番目（長さは側面図、幅は正面図に合わせて伸び縮み）",
             HandleKind.EyeCenter => "仮の目（位置。正面は左右対称、型紙には細い線で印刷）",

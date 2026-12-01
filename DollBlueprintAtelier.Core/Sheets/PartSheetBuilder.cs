@@ -66,23 +66,6 @@ public static class PartSheetBuilder
                 items.Add(new PathItem(new PathData().AppendBeziers(c.Select(b => MapBezier(b, MapFront)), false), earLine));
         }
 
-        // Section heights (gauge positions)
-        foreach (var s in bp.Sections.Where(s => s.Part == part.Id))
-        {
-            double y = BlueprintGeometry.SectionY(bp, s);
-            var e = BlueprintGeometry.SectionAt(bp, part, y);
-            if (e is null) continue;
-            var sectionStyle = new StrokeStyle(0.15, Rgb.Gray(60), new[] { 0.8, 0.8 });
-            var fa = MapFront(new Vec2(e.CenterX - e.Width / 2 - 4, y));
-            var fb = MapFront(new Vec2(e.CenterX + e.Width / 2 + 4, y));
-            var sa = MapSide(new Vec2(e.CenterZ - e.Depth / 2 - 4, y));
-            var sb = MapSide(new Vec2(e.CenterZ + e.Depth / 2 + 4, y));
-            items.Add(new PathItem(PathData.Line(fa, fb), sectionStyle));
-            items.Add(new PathItem(PathData.Line(sa, sb), sectionStyle));
-            items.Add(new TextItem(fb + new Vec2(1, 0.9), $"断面{s.Label}", 2.3, TextAnchor.Start, Rgb.Gray(50)));
-            items.Add(new TextItem(sb + new Vec2(1, 0.9), $"断面{s.Label}", 2.3, TextAnchor.Start, Rgb.Gray(50)));
-        }
-
         // View titles above each view
         double titleY = -yTop - 5;
         items.Add(new TextItem(new Vec2((frontBox.X + frontBox.Right) / 2, titleY), "正面", 3.2, TextAnchor.Middle, Bold: true));
@@ -188,10 +171,8 @@ public static class PartSheetBuilder
         var midNeg = Sample(sides.Value.Neg);
         if (mid.Count > 0 && midNeg.Count > 0)
         {
-            // At the height farthest from every section line, so the labels do not run into "断面…"
-            var sectionYs = bp.Sections.Where(s => s.Part == part.Id).Select(s => BlueprintGeometry.SectionY(bp, s)).ToList();
-            var p = map(LabelPoint(mid, sectionYs));
-            var n = map(LabelPoint(midNeg, sectionYs));
+            var p = map(LabelPoint(mid));
+            var n = map(LabelPoint(midNeg));
             // Front view of a symmetric part: the right half of the drawing is the doll's left
             string posLabel = view == ViewKind.Side ? "前" : part.Symmetric ? "人形の左" : "外側";
             string negLabel = view == ViewKind.Side ? "後" : part.Symmetric ? "人形の右" : "内側";
@@ -282,19 +263,11 @@ public static class PartSheetBuilder
             $"長さ {F(f.Length)} mm（側面図）× 幅 {F(f.OuterWidth + f.InnerWidth)} mm（正面図）", 2.2, TextAnchor.Start, Rgb.Gray(80)));
     }
 
-    /// <summary>A point on the middle half of a sampled contour whose height is farthest from <paramref name="avoidYs"/>.</summary>
-    private static Vec2 LabelPoint(IReadOnlyList<Vec2> samples, IReadOnlyList<double> avoidYs)
+    /// <summary>The middle point of a sampled contour.</summary>
+    private static Vec2 LabelPoint(IReadOnlyList<Vec2> samples)
     {
         int from = samples.Count / 4, to = Math.Max(from + 1, samples.Count * 3 / 4);
-        var best = samples[(from + to) / 2];
-        if (avoidYs.Count == 0) return best;
-        double bestD = -1;
-        for (int i = from; i < to; i++)
-        {
-            double d = avoidYs.Min(y => Math.Abs(samples[i].Y - y));
-            if (d > bestD) { bestD = d; best = samples[i]; }
-        }
-        return best;
+        return samples[(from + to) / 2];
     }
 
     /// <summary>Bounds of a view (outline and joint circles) in view space with y up.</summary>
