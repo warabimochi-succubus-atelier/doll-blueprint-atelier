@@ -14,7 +14,8 @@ public enum HandleKind { ControlPoint, Landmark, JointCenter, JointDiameter, Sol
 
 /// <summary>
 /// Something the user can grab in the editor. <see cref="Position"/> is in world coordinates (mm, y down: world y =
-/// −height), shared by both views; the side view is shifted right by <see cref="EditorScene.SideShift"/>.
+/// −height), shared by both views; the side view is shifted right by <see cref="EditorScene.SideShift"/> and drawn
+/// with the front (+z) to the left (<see cref="EditorScene.ToWorld"/>).
 /// </summary>
 public sealed record Handle(HandleKind Kind, Vec2 Position, string? ContourId = null, int Index = -1,
     LandmarkId Landmark = default, JointId Joint = default, ViewKind View = ViewKind.Front);
@@ -92,7 +93,16 @@ public sealed class EditorScene
     /// <summary>Which view a world x belongs to: the two views are split halfway between their center lines.</summary>
     public ViewKind ViewAt(double worldX) => worldX < SideShift / 2 ? ViewKind.Front : ViewKind.Side;
 
+    /// <summary>Where a draft's view space starts (drafts are placed as they look on screen, not mirrored).</summary>
     public double ShiftOf(ViewKind view) => view == ViewKind.Side ? SideShift : 0;
+
+    /// <summary>
+    /// View space (x or z, y up) → world. The side view faces left: its front (+z) is drawn toward the front view.
+    /// </summary>
+    public Vec2 ToWorld(Vec2 p, ViewKind view) => view == ViewKind.Side ? new(SideShift - p.X, -p.Y) : new(p.X, -p.Y);
+
+    /// <summary>World x → the view's own x (the side view's z). The inverse of <see cref="ToWorld"/> across.</summary>
+    public double ViewX(double worldX, ViewKind view) => view == ViewKind.Side ? SideShift - worldX : worldX;
 
     private void Populate(Blueprint bp, double left, double right)
     {
@@ -118,7 +128,7 @@ public sealed class EditorScene
         Items.Add(new PathItem(PathData.Line(0, top, 0, 5), axis));
         Items.Add(new PathItem(PathData.Line(SideShift, top, SideShift, 5), axis));
         Items.Add(new TextItem(new Vec2(0, top - 4), "正面", 14, TextAnchor.Middle, Bold: true));
-        Items.Add(new TextItem(new Vec2(SideShift, top - 4), "側面（右が前）", 14, TextAnchor.Middle, Bold: true));
+        Items.Add(new TextItem(new Vec2(SideShift, top - 4), "側面（左が前）", 14, TextAnchor.Middle, Bold: true));
 
         // Reference lines across both views. The body's are labeled and grabbed on the left; the arm's own lines
         // (elbow, wrist, fingertips) in another color on the right, so an elbow near the waist does not hide it.
@@ -145,7 +155,7 @@ public sealed class EditorScene
         {
             double y = -BlueprintGeometry.JointY(bp, id);
             var front = new Vec2(j.X, y);
-            var side = new Vec2(SideShift + j.Z, y);
+            var side = new Vec2(SideShift - j.Z, y);
             var stroke = new StrokeStyle(1.2, JointColor);
             Items.Add(new PathItem(PathData.Circle(front, j.Diameter / 2), stroke));
             if (j.Paired) Items.Add(new PathItem(PathData.Circle(new Vec2(-j.X, y), j.Diameter / 2), new StrokeStyle(1, MirrorColor)));
@@ -174,31 +184,31 @@ public sealed class EditorScene
         bool editable = Editable(PartCatalog.Head);
         var stroke = new StrokeStyle(editable ? 1.4 : 1.1, editable ? EyeColor : LockedColor, new[] { 5.0, 2.5 });
         var mouth = new StrokeStyle(editable ? 1.6 : 1.1, editable ? EyeColor : LockedColor);
-        Vec2 W(Vec2 p, double shift) => new(p.X + shift, -p.Y);
-        PathData Path(IEnumerable<CubicBezier> curve, double shift) =>
-            new PathData().AppendBeziers(curve.Select(b => new CubicBezier(W(b.P0, shift), W(b.C1, shift), W(b.C2, shift), W(b.P1, shift))), false);
+        Vec2 W(Vec2 p, ViewKind view) => ToWorld(p, view);
+        PathData Path(IEnumerable<CubicBezier> curve, ViewKind view) =>
+            new PathData().AppendBeziers(curve.Select(b => new CubicBezier(W(b.P0, view), W(b.C1, view), W(b.C2, view), W(b.P1, view))), false);
 
-        Items.Add(new PathItem(Path(FaceGeometry.JawFront(bp, face), 0), stroke));
-        Items.Add(new PathItem(Path(FaceGeometry.JawSide(bp, face), SideShift), stroke));
-        Items.Add(new PathItem(Path(new[] { FaceGeometry.MouthFront(bp, face) }, 0), mouth));
-        Items.Add(new PathItem(Path(new[] { FaceGeometry.MouthSide(bp, face) }, SideShift), mouth));
+        Items.Add(new PathItem(Path(FaceGeometry.JawFront(bp, face), ViewKind.Front), stroke));
+        Items.Add(new PathItem(Path(FaceGeometry.JawSide(bp, face), ViewKind.Side), stroke));
+        Items.Add(new PathItem(Path(new[] { FaceGeometry.MouthFront(bp, face) }, ViewKind.Front), mouth));
+        Items.Add(new PathItem(Path(new[] { FaceGeometry.MouthSide(bp, face) }, ViewKind.Side), mouth));
         // The nose tip from the side view's profile (D21), marked on the front view's center line, with a link between
         if (FaceGeometry.NoseTip(bp) is { } tip && FaceGeometry.NoseFront(bp) is { } nose)
         {
-            Items.Add(new PathItem(PathData.Line(W(new Vec2(1.5, tip.Y), 0), W(new Vec2(tip.X - 1.5, tip.Y), SideShift)),
+            Items.Add(new PathItem(PathData.Line(W(new Vec2(1.5, tip.Y), ViewKind.Front), W(new Vec2(tip.X + 1.5, tip.Y), ViewKind.Side)),
                 new StrokeStyle(1, new Rgb(200, 185, 215), new[] { 2.0, 3.0 })));
-            Items.Add(new PathItem(Path(new[] { nose }, 0), mouth));
-            Items.Add(new PathItem(PathData.Circle(W(tip, SideShift), 1.0), new StrokeStyle(1.2, editable ? EyeColor : LockedColor)));
+            Items.Add(new PathItem(Path(new[] { nose }, ViewKind.Front), mouth));
+            Items.Add(new PathItem(PathData.Circle(W(tip, ViewKind.Side), 1.0), new StrokeStyle(1.2, editable ? EyeColor : LockedColor)));
         }
         if (!editable) return;
         for (int i = 0; i < face.JawFront.Count; i++)
-            Handles.Add(new Handle(HandleKind.JawPoint, W(FaceGeometry.Point(bp, face.JawFront[i], ViewKind.Front), 0), Index: i, View: ViewKind.Front));
+            Handles.Add(new Handle(HandleKind.JawPoint, W(FaceGeometry.Point(bp, face.JawFront[i], ViewKind.Front), ViewKind.Front), Index: i, View: ViewKind.Front));
         for (int i = 0; i < face.JawSide.Count; i++)
-            Handles.Add(new Handle(HandleKind.JawPoint, W(FaceGeometry.Point(bp, face.JawSide[i], ViewKind.Side), SideShift), Index: i, View: ViewKind.Side));
+            Handles.Add(new Handle(HandleKind.JawPoint, W(FaceGeometry.Point(bp, face.JawSide[i], ViewKind.Side), ViewKind.Side), Index: i, View: ViewKind.Side));
         var mf = FaceGeometry.MouthCenter(bp, face, ViewKind.Front);
-        Handles.Add(new Handle(HandleKind.MouthCenter, W(mf, 0), View: ViewKind.Front));
-        Handles.Add(new Handle(HandleKind.MouthSize, W(mf + new Vec2(face.MouthWidth / 2, 0.06 * face.MouthWidth), 0), View: ViewKind.Front));
-        Handles.Add(new Handle(HandleKind.MouthCenter, W(FaceGeometry.MouthCenter(bp, face, ViewKind.Side), SideShift), View: ViewKind.Side));
+        Handles.Add(new Handle(HandleKind.MouthCenter, W(mf, ViewKind.Front), View: ViewKind.Front));
+        Handles.Add(new Handle(HandleKind.MouthSize, W(mf + new Vec2(face.MouthWidth / 2, 0.06 * face.MouthWidth), ViewKind.Front), View: ViewKind.Front));
+        Handles.Add(new Handle(HandleKind.MouthCenter, W(FaceGeometry.MouthCenter(bp, face, ViewKind.Side), ViewKind.Side), View: ViewKind.Side));
     }
 
     /// <summary>
@@ -209,14 +219,14 @@ public sealed class EditorScene
     {
         bool editable = Editable(PartCatalog.Head);
         var stroke = new StrokeStyle(editable ? 1.6 : 1.1, editable ? new Rgb(55, 40, 70) : LockedColor);
-        Vec2 W(Vec2 p, double shift) => new(p.X + shift, -p.Y);
-        PathData Path(CubicBezier b, double shift) =>
-            new PathData().AppendBeziers(new[] { new CubicBezier(W(b.P0, shift), W(b.C1, shift), W(b.C2, shift), W(b.P1, shift)) }, false);
-        foreach (var b in BrowGeometry.Front(bp, brow)) Items.Add(new PathItem(Path(b, 0), stroke));
-        if (BrowGeometry.Side(bp, brow) is { } side) Items.Add(new PathItem(Path(side, SideShift), stroke));
+        Vec2 W(Vec2 p, ViewKind view) => ToWorld(p, view);
+        PathData Path(CubicBezier b, ViewKind view) =>
+            new PathData().AppendBeziers(new[] { new CubicBezier(W(b.P0, view), W(b.C1, view), W(b.C2, view), W(b.P1, view)) }, false);
+        foreach (var b in BrowGeometry.Front(bp, brow)) Items.Add(new PathItem(Path(b, ViewKind.Front), stroke));
+        if (BrowGeometry.Side(bp, brow) is { } side) Items.Add(new PathItem(Path(side, ViewKind.Side), stroke));
         if (!editable) return;
-        Handles.Add(new Handle(HandleKind.BrowCenter, W(BrowGeometry.Center(bp, brow), 0), View: ViewKind.Front));
-        Handles.Add(new Handle(HandleKind.BrowTail, W(BrowGeometry.Tail(bp, brow), 0), View: ViewKind.Front));
+        Handles.Add(new Handle(HandleKind.BrowCenter, W(BrowGeometry.Center(bp, brow), ViewKind.Front), View: ViewKind.Front));
+        Handles.Add(new Handle(HandleKind.BrowTail, W(BrowGeometry.Tail(bp, brow), ViewKind.Front), View: ViewKind.Front));
     }
 
     /// <summary>
@@ -227,14 +237,14 @@ public sealed class EditorScene
     {
         bool editable = Editable(PartCatalog.Head);
         var stroke = new StrokeStyle(editable ? 1.4 : 1.1, editable ? EyeColor : LockedColor);
-        Vec2 W(Vec2 p, double shift) => new(p.X + shift, -p.Y);
-        PathData Path(IEnumerable<CubicBezier> curve, double shift) =>
-            new PathData().AppendBeziers(curve.Select(b => new CubicBezier(W(b.P0, shift), W(b.C1, shift), W(b.C2, shift), W(b.P1, shift))), false);
-        foreach (var curve in EarGeometry.Side(bp, ear)) Items.Add(new PathItem(Path(curve, SideShift), stroke));
-        foreach (var curve in EarGeometry.Front(bp, ear)) Items.Add(new PathItem(Path(curve, 0), stroke));
+        Vec2 W(Vec2 p, ViewKind view) => ToWorld(p, view);
+        PathData Path(IEnumerable<CubicBezier> curve, ViewKind view) =>
+            new PathData().AppendBeziers(curve.Select(b => new CubicBezier(W(b.P0, view), W(b.C1, view), W(b.C2, view), W(b.P1, view))), false);
+        foreach (var curve in EarGeometry.Side(bp, ear)) Items.Add(new PathItem(Path(curve, ViewKind.Side), stroke));
+        foreach (var curve in EarGeometry.Front(bp, ear)) Items.Add(new PathItem(Path(curve, ViewKind.Front), stroke));
         if (!editable) return;
-        Handles.Add(new Handle(HandleKind.EarCenter, W(EarGeometry.Center(bp, ear), SideShift), View: ViewKind.Side));
-        Handles.Add(new Handle(HandleKind.EarSize, W(EarGeometry.Lobe(bp, ear), SideShift), View: ViewKind.Side));
+        Handles.Add(new Handle(HandleKind.EarCenter, W(EarGeometry.Center(bp, ear), ViewKind.Side), View: ViewKind.Side));
+        Handles.Add(new Handle(HandleKind.EarSize, W(EarGeometry.Lobe(bp, ear), ViewKind.Side), View: ViewKind.Side));
     }
 
     /// <summary>
@@ -247,25 +257,25 @@ public sealed class EditorScene
         var views = part == PartCatalog.Hand || part == PartCatalog.Foot ? new[] { ViewKind.Side } : new[] { ViewKind.Front, ViewKind.Side };
         foreach (var view in views)
         {
-            double shift = ShiftOf(view);
             if (BlueprintGeometry.OutlineLoop(bp, part, view) is { } loop)
                 foreach (var b in loop)
                     for (int i = 0; i <= 8; i++)
                     {
                         var p = b.At(i / 8.0);
-                        pts.Add(new Vec2(p.X + shift, -p.Y));
+                        pts.Add(ToWorld(p, view));
                     }
             foreach (var jid in part.Joints)
             {
                 if (!bp.Joints.TryGetValue(jid, out var j)) continue;
                 var c = BlueprintGeometry.JointCenter(bp, jid, view);
                 double r = j.Diameter / 2;
-                pts.Add(new Vec2(c.X + shift - r, -c.Y - r));
-                pts.Add(new Vec2(c.X + shift + r, -c.Y + r));
+                var w = ToWorld(c, view);
+                pts.Add(w - new Vec2(r, r));
+                pts.Add(w + new Vec2(r, r));
             }
         }
         if (part == PartCatalog.Foot && FootGeometry.Frame(bp) is { } f && !double.IsNaN(SoleCenterY))
-            pts.AddRange(FootGeometry.OutlinePoints(bp, f).Select(p => new Vec2(p.X + SideShift, SoleCenterY + p.Y)));
+            pts.AddRange(FootGeometry.OutlinePoints(bp, f).Select(SoleToWorld));
         if (pts.Count == 0) return Bounds;
         var r0 = RectMm.FromPoints(pts);
         double pad = Math.Max(r0.Width, r0.Height) * 0.08 + 5;
@@ -280,14 +290,14 @@ public sealed class EditorScene
     {
         bool editable = Editable(PartCatalog.Head);
         var ink = editable ? new Rgb(55, 40, 70) : LockedColor;
-        Vec2 W(Vec2 p, double shift) => new(p.X + shift, -p.Y);
+        Vec2 W(Vec2 p, ViewKind view) => ToWorld(p, view);
 
-        void Draw(IEnumerable<EyeShape> shapes, double shift)
+        void Draw(IEnumerable<EyeShape> shapes, ViewKind view)
         {
             foreach (var s in shapes)
             {
                 var path = new PathData().AppendBeziers(s.Path.Select(b =>
-                    new CubicBezier(W(b.P0, shift), W(b.C1, shift), W(b.C2, shift), W(b.P1, shift))), false);
+                    new CubicBezier(W(b.P0, view), W(b.C1, view), W(b.C2, view), W(b.P1, view))), false);
                 if (s.Closed) path.Close();
                 Items.Add(s.Part switch
                 {
@@ -302,45 +312,55 @@ public sealed class EditorScene
         }
 
         var front = EyeGeometry.Center(bp, eye, ViewKind.Front);
-        Draw(EyeGeometry.Front(front, eye.Width, 1), 0);
-        Draw(EyeGeometry.Front(new Vec2(-front.X, front.Y), eye.Width, -1), 0);
+        Draw(EyeGeometry.Front(front, eye.Width, 1), ViewKind.Front);
+        Draw(EyeGeometry.Front(new Vec2(-front.X, front.Y), eye.Width, -1), ViewKind.Front);
         var side = EyeGeometry.Center(bp, eye, ViewKind.Side);
-        Draw(EyeGeometry.Side(side, eye.Width), SideShift);
+        Draw(EyeGeometry.Side(side, eye.Width), ViewKind.Side);
         if (!editable) return;
-        Handles.Add(new Handle(HandleKind.EyeCenter, W(front, 0), View: ViewKind.Front));
-        Handles.Add(new Handle(HandleKind.EyeSize, W(front + new Vec2(eye.Width / 2, 0), 0), View: ViewKind.Front));
-        Handles.Add(new Handle(HandleKind.EyeCenter, W(side, SideShift), View: ViewKind.Side));
+        Handles.Add(new Handle(HandleKind.EyeCenter, W(front, ViewKind.Front), View: ViewKind.Front));
+        Handles.Add(new Handle(HandleKind.EyeSize, W(front + new Vec2(eye.Width / 2, 0), ViewKind.Front), View: ViewKind.Front));
+        Handles.Add(new Handle(HandleKind.EyeCenter, W(side, ViewKind.Side), View: ViewKind.Side));
     }
 
     /// <summary>
     /// The sole seen from below (SPEC 6.3, D9), straight under the side view's foot with the heel and toe lined up.
-    /// Inner side up, outer side down. Its size comes from the front and side views; only its shape is edited here.
+    /// Outer side up, inner side down: the side view faces left, so seen from below the sole is turned half round
+    /// (<see cref="SoleToWorld"/>). Its size comes from the front and side views; only its shape is edited here.
     /// </summary>
     private void AddSoleView(Blueprint bp)
     {
         if (FootGeometry.Frame(bp) is not { } f || bp.FootSole.IsEmpty) return;
         double h = bp.Params.TotalHeight;
-        SoleCenterY = SoleViewGap * h + f.InnerWidth;
-        Vec2 Map(Vec2 sole) => new(sole.X + SideShift, SoleCenterY + sole.Y);
+        SoleCenterY = SoleViewGap * h + f.OuterWidth;
+        Vec2 Map(Vec2 sole) => SoleToWorld(sole);
 
         var link = new StrokeStyle(1, Rgb.Gray(190), new[] { 2.0, 3.0 });
         foreach (double z in new[] { f.HeelZ, f.ToeZ })
-            Items.Add(new PathItem(PathData.Line(SideShift + z, 0, SideShift + z, SoleCenterY + f.OuterWidth), link));
+            Items.Add(new PathItem(PathData.Line(SideShift - z, 0, SideShift - z, SoleCenterY + f.InnerWidth), link));
 
         var curve = FootGeometry.OutlineCurve(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
         Items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(),
             Editable(PartCatalog.Foot) ? new StrokeStyle(2, ContourColor) : new StrokeStyle(1.5, LockedColor)));
         var axis = new StrokeStyle(1, Rgb.Gray(170), new[] { 10.0, 3.0, 2.0, 3.0 });
         Items.Add(new PathItem(PathData.Line(Map(new Vec2(f.HeelZ - 5, 0)), Map(new Vec2(f.ToeZ + 5, 0))), axis));
-        Items.Add(new TextItem(Map(new Vec2(f.HeelZ - 7, 0)) + new Vec2(0, 4), "足裏", 12, TextAnchor.End, Rgb.Gray(70), Bold: true));
-        Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, -f.InnerWidth)), "内側", 11, TextAnchor.Start, Rgb.Gray(90)));
-        Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, f.OuterWidth)), "外側", 11, TextAnchor.Start, Rgb.Gray(90)));
+        Items.Add(new TextItem(Map(new Vec2(f.HeelZ - 7, 0)) + new Vec2(0, 4), "足裏", 12, TextAnchor.Start, Rgb.Gray(70), Bold: true));
+        Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, -f.InnerWidth)), "内側", 11, TextAnchor.End, Rgb.Gray(90)));
+        Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, f.OuterWidth)), "外側", 11, TextAnchor.End, Rgb.Gray(90)));
 
         if (!Editable(PartCatalog.Foot)) return;
         var pts = FootGeometry.OutlinePoints(bp, f);
         for (int i = 0; i < pts.Count; i++)
             Handles.Add(new Handle(HandleKind.SoleOutline, Map(pts[i]), Index: i, View: ViewKind.Side));
     }
+
+    /// <summary>
+    /// Sole view space (x along the foot = z, y outward = toward the outer side) → world. Turned half round from how it
+    /// is stored, like the side view above it: the toe toward the front view, the outer side up.
+    /// </summary>
+    public Vec2 SoleToWorld(Vec2 sole) => new(SideShift - sole.X, SoleCenterY - sole.Y);
+
+    /// <summary>World → sole view space: the inverse of <see cref="SoleToWorld"/>.</summary>
+    public Vec2 SoleFromWorld(Vec2 world) => new(SideShift - world.X, SoleCenterY - world.Y);
 
     private void AddPart(Blueprint bp, PartDefinition part)
     {
@@ -349,8 +369,6 @@ public sealed class EditorScene
         foreach (var view in new[] { ViewKind.Front, ViewKind.Side })
         {
             if (BlueprintGeometry.OutlineLoop(bp, part, view) is null) continue;
-            double shift = view == ViewKind.Side ? SideShift : 0;
-
             IReadOnlyList<CubicBezier>? sole = null;
             if (part == PartCatalog.Foot && view == ViewKind.Side && FootGeometry.Frame(bp) is { } frame)
             {
@@ -359,10 +377,10 @@ public sealed class EditorScene
                 for (int i = 0; i < prof.Count && editable; i++)
                 {
                     var q = FootGeometry.ProfilePoints(bp, frame)[i + 1];
-                    Handles.Add(new Handle(HandleKind.SoleProfile, new Vec2(q.X + shift, -q.Y), Index: i, View: ViewKind.Side));
+                    Handles.Add(new Handle(HandleKind.SoleProfile, ToWorld(q, ViewKind.Side), Index: i, View: ViewKind.Side));
                 }
             }
-            Items.Add(new PathItem(Outline(bp, part, view, p => new Vec2(p.X + shift, -p.Y), sole), stroke));
+            Items.Add(new PathItem(Outline(bp, part, view, p => ToWorld(p, view), sole), stroke));
             // A paired part's other side is shown mirrored in gray; a symmetric part already shows both halves
             if (view == ViewKind.Front && !part.Symmetric)
                 Items.Add(new PathItem(Outline(bp, part, view, p => new Vec2(-p.X, -p.Y)), new StrokeStyle(1, MirrorColor)));
@@ -372,7 +390,7 @@ public sealed class EditorScene
             {
                 var pts = HandGeometry.SidePoints(bp, hf);
                 for (int i = 0; i < pts.Count; i++)
-                    Handles.Add(new Handle(HandleKind.PalmPoint, new Vec2(pts[i].X + shift, -pts[i].Y), Index: i, View: ViewKind.Side));
+                    Handles.Add(new Handle(HandleKind.PalmPoint, ToWorld(pts[i], ViewKind.Side), Index: i, View: ViewKind.Side));
             }
             foreach (var id in part.ContourIds.Where(_ => editable))
             {
@@ -381,7 +399,7 @@ public sealed class EditorScene
                 for (int i = 0; i < c.Points.Count; i++)
                 {
                     var p = BlueprintGeometry.PointPosition(bp, c, c.Points[i]);
-                    Handles.Add(new Handle(HandleKind.ControlPoint, new Vec2(p.X + shift, -p.Y), id, i, View: view));
+                    Handles.Add(new Handle(HandleKind.ControlPoint, ToWorld(p, view), id, i, View: view));
                 }
             }
         }

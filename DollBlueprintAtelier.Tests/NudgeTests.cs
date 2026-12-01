@@ -40,7 +40,8 @@ public class NudgeTests
         var h = Find(s, x => x.ContourId == PartCatalog.Thigh.SideFront && x.Index == 1);
         double before = s.Blueprint.Contours[PartCatalog.Thigh.SideFront].Points[1].Offset;
         s.Select(h);
-        s.NudgeSelected(new Vec2(EditorSession.NudgeMm, 0));
+        // The side view faces left: a step to the left moves the front outline forward
+        s.NudgeSelected(new Vec2(-EditorSession.NudgeMm, 0));
         Assert.Equal(before + EditorSession.NudgeMm, s.Blueprint.Contours[PartCatalog.Thigh.SideFront].Points[1].Offset, 6);
     }
 

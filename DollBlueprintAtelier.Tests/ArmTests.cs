@@ -95,10 +95,10 @@ public class ArmTests
         s.Select(h);
         Assert.StartsWith("手（側面・手のひらの形） 3 番目", s.SelectedTitle());
         s.BeginDrag(h);
-        s.DragTo(new Vec2(s.Scene.SideShift + f.AxisZ - 7, -(f.WristY - 0.5 * f.Length)));
+        s.DragTo(s.Scene.ToWorld(new Vec2(f.AxisZ - 7, f.WristY - 0.5 * f.Length), ViewKind.Side));
         Assert.Equal(-7, s.Blueprint.Palm.Points[2].X, 9);
         Assert.Equal(0.5, s.Blueprint.Palm.Points[2].U, 9);
-        s.DragTo(new Vec2(s.Scene.SideShift + f.AxisZ, 1000)); // below the fingertip line: kept on it
+        s.DragTo(new Vec2(s.Scene.ToWorld(new Vec2(f.AxisZ, 0), ViewKind.Side).X, 1000)); // below the fingertip line: kept on it
         Assert.Equal(1, s.Blueprint.Palm.Points[2].U);
     }
 

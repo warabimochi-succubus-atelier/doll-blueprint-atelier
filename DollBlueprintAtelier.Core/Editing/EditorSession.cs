@@ -373,8 +373,8 @@ public sealed class EditorSession
                 {
                     // The sole line also runs through its two fixed ends
                     var all = FootGeometry.ProfilePoints(Blueprint, f);
-                    pts.Insert(0, new Vec2(all[0].X + Scene.SideShift, -all[0].Y));
-                    pts.Add(new Vec2(all[^1].X + Scene.SideShift, -all[^1].Y));
+                    pts.Insert(0, Scene.ToWorld(all[0], ViewKind.Side));
+                    pts.Add(Scene.ToWorld(all[^1], ViewKind.Side));
                     yield return (g.Key.Kind, null, pts, false);
                     break;
                 }
@@ -427,7 +427,7 @@ public sealed class EditorSession
                 }
                 double py = BlueprintGeometry.PointY(bp, p);
                 double axis = BlueprintGeometry.AxisAt(bp, c.AxisFrom, c.AxisTo, c.View, py);
-                double viewX = world.X - (c.View == ViewKind.Side ? Scene.SideShift : 0);
+                double viewX = Scene.ViewX(world.X, c.View);
                 double sign = c.Side == ContourSide.Positive ? 1 : -1;
                 p.Offset = Math.Max(MinOffsetMm, sign * (viewX - axis));
                 break;
@@ -439,7 +439,7 @@ public sealed class EditorSession
                 if (h.View == ViewKind.Front)
                     j.X = j.Paired ? Math.Max(0, world.X) : 0;
                 else
-                    j.Z = world.X - Scene.SideShift;
+                    j.Z = Scene.ViewX(world.X, ViewKind.Side);
                 break;
             }
             case HandleKind.JointDiameter:
@@ -451,7 +451,7 @@ public sealed class EditorSession
             case HandleKind.SoleProfile when FootGeometry.Frame(bp) is { } f:
             {
                 var p = bp.FootSole.Profile[h.Index];
-                double z = world.X - Scene.SideShift;
+                double z = Scene.ViewX(world.X, ViewKind.Side);
                 double span = f.ToeEndZ - f.HeelEndZ;
                 if (Math.Abs(span) > 1e-6)
                     p.U = Math.Clamp((z - f.HeelEndZ) / span, ProfileMin(h.Index), ProfileMax(h.Index));
@@ -460,7 +460,7 @@ public sealed class EditorSession
             }
             case HandleKind.PalmPoint when HandGeometry.Frame(bp) is { } hf:
             {
-                var q = HandGeometry.FromSide(hf, new Vec2(world.X - Scene.SideShift, y));
+                var q = HandGeometry.FromSide(hf, new Vec2(Scene.ViewX(world.X, ViewKind.Side), y));
                 var p = bp.Palm.Points[h.Index];
                 p.U = q.U;
                 p.X = q.X;
@@ -471,7 +471,7 @@ public sealed class EditorSession
                 double span = bp.Y(LandmarkId.Crown) - bp.Y(LandmarkId.Chin);
                 if (Math.Abs(span) > 1e-9) eye.T = Math.Clamp((y - bp.Y(LandmarkId.Chin)) / span, 0, 1);
                 if (h.View == ViewKind.Front) eye.X = Math.Max(0, world.X);
-                else eye.Z = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
+                else eye.Z = Scene.ViewX(world.X, ViewKind.Side) - EyeGeometry.AxisZ(bp);
                 break;
             }
             case HandleKind.JawPoint when bp.Face is { } face:
@@ -482,7 +482,7 @@ public sealed class EditorSession
                 if (h.View == ViewKind.Front)
                     p.X = h.Index == list.Count - 1 ? 0 : Math.Max(0, world.X); // the chin stays on the center line
                 else
-                    p.X = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
+                    p.X = Scene.ViewX(world.X, ViewKind.Side) - EyeGeometry.AxisZ(bp);
                 break;
             }
             case HandleKind.BrowCenter when bp.Brow is { } brow:
@@ -498,14 +498,14 @@ public sealed class EditorSession
             }
             case HandleKind.EarCenter when bp.Ear is { } ear:
                 ear.T = FaceGeometry.T(bp, y);
-                ear.Z = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
+                ear.Z = Scene.ViewX(world.X, ViewKind.Side) - EyeGeometry.AxisZ(bp);
                 break;
             case HandleKind.EarSize when bp.Ear is { } ear:
                 ear.Height = Math.Clamp(2 * (FaceGeometry.Y(bp, ear.T) - y), 1, bp.Params.TotalHeight * 0.2);
                 break;
             case HandleKind.MouthCenter when bp.Face is { } face:
                 face.MouthT = FaceGeometry.T(bp, y);
-                if (h.View == ViewKind.Side) face.MouthZ = world.X - Scene.SideShift - EyeGeometry.AxisZ(bp);
+                if (h.View == ViewKind.Side) face.MouthZ = Scene.ViewX(world.X, ViewKind.Side) - EyeGeometry.AxisZ(bp);
                 break;
             case HandleKind.MouthSize when bp.Face is { } face:
                 face.MouthWidth = Math.Clamp(2 * Math.Abs(world.X), 1, bp.Params.TotalHeight * 0.15);
@@ -515,7 +515,7 @@ public sealed class EditorSession
                 break;
             case HandleKind.SoleOutline when FootGeometry.Frame(bp) is { } f && !double.IsNaN(Scene.SoleCenterY):
             {
-                var frac = FootGeometry.OutlineFraction(f, new Vec2(world.X - Scene.SideShift, world.Y - Scene.SoleCenterY));
+                var frac = FootGeometry.OutlineFraction(f, Scene.SoleFromWorld(world));
                 var p = bp.FootSole.Outline[h.Index];
                 p.U = frac.U;
                 p.S = frac.S;

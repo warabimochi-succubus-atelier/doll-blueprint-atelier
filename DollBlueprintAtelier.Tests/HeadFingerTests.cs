@@ -107,7 +107,7 @@ public class FingerTests
         var before = s.Blueprint.Palm.Points.Select(p => (p.U, p.X)).ToList();
         var h = s.Scene.Handles.First(x => x.Kind == HandleKind.PalmPoint && x.Index == 20);
         s.BeginDrag(h);
-        s.DragTo(h.Position + new Vec2(2, 0));
+        s.DragTo(h.Position + new Vec2(-2, 0)); // forward: to the left in the side view
         var after = s.Blueprint.Palm.Points.Select(p => (p.U, p.X)).ToList();
         Assert.Equal(before.Count - 1, before.Zip(after).Count(x => x.First == x.Second));
         Assert.Equal(before[20].X + 2, after[20].X, 6);
@@ -282,7 +282,7 @@ public class MultiSelectTests
         Assert.Empty(s.SelectedValues());
         var before = s.Blueprint.Palm.Points.Select(p => (p.U, p.X)).ToList();
         s.BeginDrag(pts[2]);
-        s.DragTo(pts[2].Position + new Vec2(3, 0));
+        s.DragTo(pts[2].Position + new Vec2(-3, 0));
         s.EndDrag();
         var after = s.Blueprint.Palm.Points;
         for (int i = 0; i < after.Count; i++)

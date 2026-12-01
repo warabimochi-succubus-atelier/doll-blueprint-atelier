@@ -20,18 +20,19 @@ public static class PartSheetBuilder
     {
         var items = new List<DrawItem>();
 
-        // View space (x or z, y up) → sheet space (y down). The side view sits to the right of the front view.
+        // View space (x or z, y up) → sheet space (y down). The side view sits to the right of the front view and
+        // faces left, as in the editor: its front (+z) toward the front view.
         var frontBox = ViewBounds(bp, part, ViewKind.Front);
         var sideBox = ViewBounds(bp, part, ViewKind.Side);
-        double sideShift = frontBox.Right + ViewGapMm - sideBox.X;
+        double sideShift = frontBox.Right + ViewGapMm + sideBox.Right;
         Vec2 MapFront(Vec2 p) => new(p.X, -p.Y);
-        Vec2 MapSide(Vec2 p) => new(p.X + sideShift, -p.Y);
+        Vec2 MapSide(Vec2 p) => new(sideShift - p.X, -p.Y);
 
         // Highest point: the top line, or the top joint's ball when it reaches above it
         double yTop = part.TopJoint is { } tj && bp.Joints.TryGetValue(tj, out var tjj)
             ? Math.Max(BlueprintGeometry.JointY(bp, tj) + tjj.Diameter / 2, bp.Y(part.Top))
             : bp.Y(part.Top);
-        double left = frontBox.X - OverrunMm, right = sideBox.Right + sideShift + OverrunMm;
+        double left = frontBox.X - OverrunMm, right = sideShift - sideBox.X + OverrunMm;
 
         // Reference lines across both views, with name and height
         foreach (var lm in new[] { part.Top, part.Bottom })
@@ -69,7 +70,7 @@ public static class PartSheetBuilder
         // View titles above each view
         double titleY = -yTop - 5;
         items.Add(new TextItem(new Vec2((frontBox.X + frontBox.Right) / 2, titleY), "正面", 3.2, TextAnchor.Middle, Bold: true));
-        items.Add(new TextItem(new Vec2((sideBox.X + sideBox.Right) / 2 + sideShift, titleY), "側面", 3.2, TextAnchor.Middle, Bold: true));
+        items.Add(new TextItem(new Vec2(sideShift - (sideBox.X + sideBox.Right) / 2, titleY), "側面", 3.2, TextAnchor.Middle, Bold: true));
 
         // Grid lines through the top joint center of the front view, so the grid can be used to measure from it
         var gridOrigin = MapFront(BlueprintGeometry.JointCenter(bp, part.AxisJoint, ViewKind.Front));
@@ -156,15 +157,20 @@ public static class PartSheetBuilder
                 $"{Names.Japanese(jid)} φ{F(j.Diameter)}", 2.1, TextAnchor.Start, Rgb.Gray(90)));
         }
 
-        // Which side is which
+        // Which side is which: each label outside its own edge (the side view is drawn mirrored, front to the left)
+        bool mirrored = map(new Vec2(1, 0)).X < map(new Vec2(0, 0)).X;
+        void Label(Vec2 at, string text, bool positiveSide) =>
+            items.Add(positiveSide != mirrored
+                ? new TextItem(at + new Vec2(2, 1), text, 2.6, TextAnchor.Start, Rgb.Gray(70))
+                : new TextItem(at + new Vec2(-2, 1), text, 2.6, TextAnchor.End, Rgb.Gray(70)));
         if (sides is null)
         {
-            // The hand outline: front (thumb side) to the right of its widest point, back to the left
+            // The hand outline: front (thumb side) at its most forward point, back at the other end
             var all = Sample(loop);
             var r = all.MaxBy(p => p.X);
             var l = all.MinBy(p => p.X);
-            items.Add(new TextItem(map(r) + new Vec2(2, 1), "前（親指側）", 2.6, TextAnchor.Start, Rgb.Gray(70)));
-            items.Add(new TextItem(map(l) + new Vec2(-2, 1), "後", 2.6, TextAnchor.End, Rgb.Gray(70)));
+            Label(map(r), "前（親指側）", true);
+            Label(map(l), "後", false);
             return;
         }
         var mid = Sample(sides.Value.Pos);
@@ -176,8 +182,8 @@ public static class PartSheetBuilder
             // Front view of a symmetric part: the right half of the drawing is the doll's left
             string posLabel = view == ViewKind.Side ? "前" : part.Symmetric ? "人形の左" : "外側";
             string negLabel = view == ViewKind.Side ? "後" : part.Symmetric ? "人形の右" : "内側";
-            items.Add(new TextItem(p + new Vec2(2, 1), posLabel, 2.6, TextAnchor.Start, Rgb.Gray(70)));
-            items.Add(new TextItem(n + new Vec2(-2, 1), negLabel, 2.6, TextAnchor.End, Rgb.Gray(70)));
+            Label(p, posLabel, true);
+            Label(n, negLabel, false);
         }
     }
 
@@ -234,33 +240,34 @@ public static class PartSheetBuilder
     public const double SoleViewGapMm = 14;
 
     /// <summary>
-    /// The sole seen from below (SPEC 6.3, D9), under the side view with the heel and toe lined up, inner side up.
+    /// The sole seen from below (SPEC 6.3, D9), under the side view with the heel and toe lined up. The side view faces
+    /// left, so seen from below the sole is turned half round: toe to the left, outer side up.
     /// It is a cut line: cut it from card and hold it against the clay sole.
     /// </summary>
     private static void DrawSoleView(List<DrawItem> items, Blueprint bp, double sideShift)
     {
         if (FootGeometry.Frame(bp) is not { } f || bp.FootSole.IsEmpty) return;
         double soleY = -bp.Y(PartCatalog.Foot.Bottom);
-        double centerY = soleY + SoleViewGapMm + f.InnerWidth;
-        Vec2 Map(Vec2 q) => new(q.X + sideShift, centerY + q.Y);
+        double centerY = soleY + SoleViewGapMm + f.OuterWidth;
+        Vec2 Map(Vec2 q) => new(sideShift - q.X, centerY - q.Y);
 
         var link = new StrokeStyle(0.15, Rgb.Gray(150), new[] { 0.8, 1.2 });
         foreach (double z in new[] { f.HeelZ, f.ToeZ })
-            items.Add(new PathItem(PathData.Line(new Vec2(z + sideShift, soleY), Map(new Vec2(z, f.OuterWidth + 2))), link));
+            items.Add(new PathItem(PathData.Line(new Vec2(sideShift - z, soleY), Map(new Vec2(z, -f.InnerWidth - 2))), link));
 
         var curve = FootGeometry.OutlineCurve(bp, f).Select(b => new CubicBezier(Map(b.P0), Map(b.C1), Map(b.C2), Map(b.P1)));
         items.Add(new PathItem(new PathData().AppendBeziers(curve, false).Close(), StrokeStyle.Cut));
         items.Add(new PathItem(PathData.Line(Map(new Vec2(f.HeelZ - OverrunMm, 0)), Map(new Vec2(f.ToeZ + OverrunMm, 0))), StrokeStyle.CenterLine));
 
         var gray = Rgb.Gray(70);
-        items.Add(new TextItem(Map(new Vec2((f.HeelZ + f.ToeZ) / 2, -f.InnerWidth)) + new Vec2(0, -2), "足裏（裏から見た形）", 3.0, TextAnchor.Middle, Bold: true));
+        items.Add(new TextItem(Map(new Vec2((f.HeelZ + f.ToeZ) / 2, f.OuterWidth)) + new Vec2(0, -2), "足裏（裏から見た形）", 3.0, TextAnchor.Middle, Bold: true));
         // Under the center line's ends, so they stay inside the drawing's width
-        items.Add(new TextItem(Map(new Vec2(f.HeelZ - OverrunMm, 0)) + new Vec2(0, 3.5), "かかと", 2.4, TextAnchor.Start, gray));
-        items.Add(new TextItem(Map(new Vec2(f.ToeZ + OverrunMm, 0)) + new Vec2(0, 3.5), "つま先", 2.4, TextAnchor.End, gray));
-        items.Add(new TextItem(Map(new Vec2(f.ToeZ + 2, -f.InnerWidth)) + new Vec2(0, 1), "内側", 2.4, TextAnchor.Start, gray));
-        items.Add(new TextItem(Map(new Vec2(f.ToeZ + 2, f.OuterWidth)) + new Vec2(0, 1), "外側", 2.4, TextAnchor.Start, gray));
-        items.Add(new TextItem(Map(new Vec2(f.HeelZ, f.OuterWidth)) + new Vec2(0, 5),
-            $"長さ {F(f.Length)} mm（側面図）× 幅 {F(f.OuterWidth + f.InnerWidth)} mm（正面図）", 2.2, TextAnchor.Start, Rgb.Gray(80)));
+        items.Add(new TextItem(Map(new Vec2(f.HeelZ - OverrunMm, 0)) + new Vec2(0, 3.5), "かかと", 2.4, TextAnchor.End, gray));
+        items.Add(new TextItem(Map(new Vec2(f.ToeZ + OverrunMm, 0)) + new Vec2(0, 3.5), "つま先", 2.4, TextAnchor.Start, gray));
+        items.Add(new TextItem(Map(new Vec2(f.ToeZ + 2, -f.InnerWidth)) + new Vec2(0, 1), "内側", 2.4, TextAnchor.End, gray));
+        items.Add(new TextItem(Map(new Vec2(f.ToeZ + 2, f.OuterWidth)) + new Vec2(0, 1), "外側", 2.4, TextAnchor.End, gray));
+        items.Add(new TextItem(Map(new Vec2(f.HeelZ, -f.InnerWidth)) + new Vec2(0, 5),
+            $"長さ {F(f.Length)} mm（側面図）× 幅 {F(f.OuterWidth + f.InnerWidth)} mm（正面図）", 2.2, TextAnchor.End, Rgb.Gray(80)));
     }
 
     /// <summary>The middle point of a sampled contour.</summary>

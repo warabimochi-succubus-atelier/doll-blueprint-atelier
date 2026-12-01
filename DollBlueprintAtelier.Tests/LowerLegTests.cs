@@ -127,7 +127,7 @@ public class LowerLegTests
         Assert.Equal("制御点：足 側面・前 2 番目", s.SelectedTitle());
         double before = s.Blueprint.Contours[PartCatalog.Foot.SideFront].Points[1].Offset;
         s.BeginDrag(h);
-        s.DragTo(h.Position + new Vec2(4, 0));
+        s.DragTo(h.Position + new Vec2(-4, 0)); // forward: to the left in the side view
         Assert.Equal(before + 4, s.Blueprint.Contours[PartCatalog.Foot.SideFront].Points[1].Offset, 6);
         Assert.Contains(s.Scene.Handles, x => x.ContourId == PartCatalog.Shin.FrontInner);
     }

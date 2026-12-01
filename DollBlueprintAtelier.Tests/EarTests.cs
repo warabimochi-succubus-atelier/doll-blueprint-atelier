@@ -40,7 +40,7 @@ public class EarTests
         var center = s.Scene.Handles.Single(h => h.Kind == HandleKind.EarCenter);
         double z = bp.Ear!.Z;
         s.BeginDrag(center);
-        s.DragTo(center.Position + new Vec2(-2, 0));
+        s.DragTo(center.Position + new Vec2(2, 0)); // back: to the right in the side view
         s.EndDrag();
         Assert.Equal(z - 2, bp.Ear.Z, 6);
         var lobe = s.Scene.Handles.Single(h => h.Kind == HandleKind.EarSize);

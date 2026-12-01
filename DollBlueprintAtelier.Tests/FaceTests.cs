@@ -99,7 +99,7 @@ public class FaceTests
         var side = s.Scene.Handles.First(h => h.Kind == HandleKind.JawPoint && h.View == ViewKind.Side && h.Index == 2);
         double before = bp.Face.JawSide[2].X;
         s.BeginDrag(side);
-        s.DragTo(side.Position + new Vec2(-3, 0));
+        s.DragTo(side.Position + new Vec2(3, 0)); // back: to the right in the side view
         s.EndDrag();
         Assert.Equal(before - 3, bp.Face.JawSide[2].X, 6);
 
@@ -111,7 +111,7 @@ public class FaceTests
         var mouthSide = s.Scene.Handles.Single(h => h.Kind == HandleKind.MouthCenter && h.View == ViewKind.Side);
         double z = bp.Face.MouthZ;
         s.BeginDrag(mouthSide);
-        s.DragTo(mouthSide.Position + new Vec2(1, 0));
+        s.DragTo(mouthSide.Position + new Vec2(-1, 0)); // forward: to the left in the side view
         s.EndDrag();
         Assert.Equal(z + 1, bp.Face.MouthZ, 6);
     }
