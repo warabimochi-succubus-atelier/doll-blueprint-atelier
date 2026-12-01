@@ -4,6 +4,7 @@
         xmlns:local="clr-namespace:DollBlueprintAtelier"
         Title="Doll Blueprint Atelier" Width="1280" Height="860"
         Icon="Assets/AppIcon.ico"
+        Background="{StaticResource BgDark}" Foreground="{StaticResource TextPrimary}"
         FontFamily="Yu Gothic UI, Meiryo UI, Segoe UI" FontSize="13">
     <Window.InputBindings>
         <KeyBinding Key="Z" Modifiers="Ctrl" Command="{x:Static local:MainWindow.UndoCommand}" />
@@ -11,127 +12,173 @@
         <KeyBinding Key="S" Modifiers="Ctrl" Command="{x:Static local:MainWindow.SaveCommand}" />
         <KeyBinding Key="O" Modifiers="Ctrl" Command="{x:Static local:MainWindow.OpenCommand}" />
     </Window.InputBindings>
+    <!-- Laid out like Doll Iris Atelier: toolbar on top, the canvas on the left, the settings panel on the right, status bar below -->
     <DockPanel>
-        <StatusBar DockPanel.Dock="Bottom">
-            <TextBlock x:Name="StatusText" Text="準備完了" />
-        </StatusBar>
-        <ScrollViewer DockPanel.Dock="Left" Width="300" VerticalScrollBarVisibility="Auto" Background="#F6F4F2">
-            <StackPanel Margin="12">
-                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,4" Text="ファイル" />
-                <WrapPanel>
-                    <Button Content="新規" Click="New_Click" />
-                    <Button Content="開く…" Click="Open_Click" />
-                    <Button Content="保存" Click="Save_Click" />
-                    <Button Content="名前を付けて保存…" Click="SaveAs_Click" />
+        <!-- Top toolbar: app name | file | edit history | view -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource BgMedium}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,0,0,1" Padding="12,8">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+                    <Image x:Name="LogoImage" Width="28" Height="28" Margin="0,0,10,0" Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Text="Doll Blueprint Atelier" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
+                    <Border Background="#1E3A5F" CornerRadius="4" Margin="8,0,0,0" Padding="6,2" VerticalAlignment="Center">
+                        <TextBlock x:Name="VersionText" FontSize="10" Foreground="{StaticResource TextAccent}" FontWeight="SemiBold" />
+                    </Border>
+                </StackPanel>
+                <!-- WrapPanel: buttons move to a second row instead of being cut off in a narrow window -->
+                <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="🆕 新規" Click="New_Click" ToolTip="新しい設計を始めます" />
+                    <Button Content="📂 開く…" Click="Open_Click" ToolTip="設計ファイルを開きます（Ctrl+O）" />
+                    <Button Content="💾 保存" Click="Save_Click" ToolTip="設計ファイルに保存します（Ctrl+S）" />
+                    <Button Content="名前を付けて保存…" Click="SaveAs_Click" Margin="0,2,0,2" />
+
+                    <Border Style="{StaticResource ToolbarSeparator}" />
+
+                    <Button Content="↩ 元に戻す" Click="Undo_Click" ToolTip="1 つ前の状態に戻します（Ctrl+Z）" />
+                    <Button Content="↪ やり直し" Click="Redo_Click" ToolTip="元に戻した操作をやり直します（Ctrl+Y）" Margin="0,2,0,2" />
+
+                    <Border Style="{StaticResource ToolbarSeparator}" />
+
+                    <Button Content="⤢ 全体を表示" Click="Fit_Click" Margin="0,2,0,2" ToolTip="設計図の全体が収まるように表示します" />
                 </WrapPanel>
-                <TextBlock Text="設計名" Margin="0,6,0,2" />
-                <TextBox x:Name="NameBox" LostFocus="NameBox_LostFocus" />
+            </DockPanel>
+        </Border>
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="骨組み（全高と頭身）" />
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="80" />
-                        <ColumnDefinition />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition /><RowDefinition />
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="全高 (mm)" VerticalAlignment="Center" />
-                    <TextBox x:Name="HeightBox" Grid.Column="1" Margin="0,2" />
-                    <TextBlock Grid.Row="1" Text="頭身" VerticalAlignment="Center" />
-                    <TextBox x:Name="HeadsBox" Grid.Row="1" Grid.Column="1" Margin="0,2" />
-                </Grid>
-                <Button Content="骨組みを再生成" Click="Regenerate_Click" HorizontalAlignment="Left" Margin="0,6,0,0" />
-                <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
-                           Text="基準線・関節・輪郭を初期値に戻します（元に戻すで取り消せます）。" />
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource BgMedium}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,1,0,0" Padding="12,4">
+            <TextBlock x:Name="StatusText" Text="準備完了" FontSize="11" TextTrimming="CharacterEllipsis" />
+        </Border>
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="パーツの表示と編集" />
-                <Grid x:Name="PartVisibilityPanel">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="70" />
-                        <ColumnDefinition Width="60" />
-                        <ColumnDefinition Width="60" />
-                    </Grid.ColumnDefinitions>
-                </Grid>
-                <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
-                           Text="「編集」を外すと、表示したまま点が出なくなります（胴と腕を見ながら胴だけ動かす、など）。表示と編集の設定は印刷には影響しません。" />
-                <TextBlock Text="1 つのパーツに集中して編集（ほかは薄く表示してロック）" Foreground="#666" FontSize="11" Margin="0,6,0,2" TextWrapping="Wrap" />
-                <WrapPanel x:Name="FocusPanel" />
+        <!-- Settings panel -->
+        <Border DockPanel.Dock="Right" Width="320" Background="{StaticResource BgMedium}" BorderBrush="{StaticResource BorderDark}" BorderThickness="1,0,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="10">
+                    <GroupBox Style="{StaticResource Section}" Header="設計">
+                        <StackPanel>
+                            <TextBlock Text="設計名" Style="{StaticResource FieldLabel}" Margin="0,0,0,2" />
+                            <TextBox x:Name="NameBox" LostFocus="NameBox_LostFocus" />
+                        </StackPanel>
+                    </GroupBox>
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="選択中" />
-                <TextBlock x:Name="SelectionTitle" TextWrapping="Wrap" />
-                <StackPanel x:Name="SelectionFields" Margin="0,4,0,0" />
-                <Button x:Name="DeletePointsButton" Content="選んだ点を消す（Delete）" Click="DeletePoints_Click"
-                        HorizontalAlignment="Left" Margin="0,4,0,0" />
+                    <GroupBox Style="{StaticResource Section}" Header="骨組み（全高と頭身）">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition /><RowDefinition />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="全高 (mm)" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="HeightBox" Grid.Column="1" Margin="0,2" />
+                                <TextBlock Grid.Row="1" Text="頭身" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="HeadsBox" Grid.Row="1" Grid.Column="1" Margin="0,2" />
+                            </Grid>
+                            <Button Content="骨組みを再生成" Click="Regenerate_Click" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="基準線・関節・輪郭を初期値に戻します（元に戻すで取り消せます）。" />
+                        </StackPanel>
+                    </GroupBox>
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="下書き（清書用の背景）" />
-                <Button Content="下書きを読み込む…" Click="ImportUnderlay_Click" HorizontalAlignment="Left" />
-                <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
-                           Text="紙の下書きの写真を背景に敷き、その上で制御点を合わせて清書します。Shift＋ドラッグで下書きを動かせます。下書きは印刷されません。" />
-                <StackPanel x:Name="UnderlayPanel" />
+                    <GroupBox Style="{StaticResource Section}" Header="パーツの表示と編集">
+                        <StackPanel>
+                            <Grid x:Name="PartVisibilityPanel">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="70" />
+                                    <ColumnDefinition Width="60" />
+                                    <ColumnDefinition Width="60" />
+                                </Grid.ColumnDefinitions>
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="「編集」を外すと、表示したまま点が出なくなります（胴と腕を見ながら胴だけ動かす、など）。表示と編集の設定は印刷には影響しません。" />
+                            <TextBlock Text="1 つのパーツに集中して編集（ほかは薄く表示してロック）" Style="{StaticResource FieldLabel}"
+                                       FontSize="12" Margin="0,10,0,4" TextWrapping="Wrap" />
+                            <WrapPanel x:Name="FocusPanel" />
+                        </StackPanel>
+                    </GroupBox>
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="印刷" />
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="80" />
-                        <ColumnDefinition />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition /><RowDefinition /><RowDefinition />
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="パーツ" VerticalAlignment="Center" />
-                    <ComboBox x:Name="PartBox" Grid.Column="1" Margin="0,2">
-                        <ComboBoxItem Content="頭" Tag="head" />
-                        <ComboBoxItem Content="胸" Tag="chest" />
-                        <ComboBoxItem Content="腰" Tag="pelvis" />
-                        <ComboBoxItem Content="上腕" Tag="upperarm" />
-                        <ComboBoxItem Content="前腕" Tag="forearm" />
-                        <ComboBoxItem Content="手" Tag="hand" />
-                        <ComboBoxItem Content="太もも" Tag="thigh" IsSelected="True" />
-                        <ComboBoxItem Content="すね" Tag="shin" />
-                        <ComboBoxItem Content="足" Tag="foot" />
-                        <ComboBoxItem Content="すべて（1 つのファイルに）" Tag="all" />
-                    </ComboBox>
-                    <TextBlock Grid.Row="1" Text="用紙" VerticalAlignment="Center" />
-                    <ComboBox x:Name="PaperBox" Grid.Row="1" Grid.Column="1" Margin="0,2" SelectionChanged="PrintSettings_Changed">
-                        <ComboBoxItem Content="A4" Tag="A4" />
-                        <ComboBoxItem Content="A3" Tag="A3" />
-                        <ComboBoxItem Content="Letter" Tag="Letter" />
-                    </ComboBox>
-                    <TextBlock Grid.Row="2" Text="向き" VerticalAlignment="Center" />
-                    <ComboBox x:Name="OrientationBox" Grid.Row="2" Grid.Column="1" Margin="0,2" SelectionChanged="PrintSettings_Changed">
-                        <ComboBoxItem Content="自動（枚数が少ない方）" Tag="Auto" />
-                        <ComboBoxItem Content="縦" Tag="Portrait" />
-                        <ComboBoxItem Content="横" Tag="Landscape" />
-                    </ComboBox>
-                </Grid>
-                <WrapPanel Margin="0,6,0,0">
-                    <Button Content="PDF を出力…" Click="ExportPdf_Click" FontWeight="Bold" />
-                    <Button Content="SVG を出力…" Click="ExportSvg_Click" />
-                </WrapPanel>
-                <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,2,0,0"
-                           Text="選んだパーツの型紙（正面・側面）を出力します。PDF は Acrobat Reader などで開き、「実際のサイズ」で印刷し、10 cm スケールを定規で確認してください。" />
+                    <GroupBox Style="{StaticResource Section}" Header="選択中">
+                        <StackPanel>
+                            <TextBlock x:Name="SelectionTitle" TextWrapping="Wrap" Foreground="{StaticResource TextAccent}" FontWeight="SemiBold" />
+                            <StackPanel x:Name="SelectionFields" Margin="0,4,0,0" />
+                            <Button x:Name="DeletePointsButton" Content="🗑 選んだ点を消す（Delete）" Click="DeletePoints_Click"
+                                    Style="{StaticResource DangerButton}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </GroupBox>
 
-                <TextBlock Style="{StaticResource SectionTitle}" Text="表示と操作" />
-                <WrapPanel>
-                    <Button Content="元に戻す" Click="Undo_Click" />
-                    <Button Content="やり直し" Click="Redo_Click" />
-                    <Button Content="全体を表示" Click="Fit_Click" />
-                </WrapPanel>
-                <TextBlock TextWrapping="Wrap" Foreground="#666" FontSize="11" Margin="0,4,0,0">
-                    左ドラッグ：点・基準線・関節を動かす<LineBreak />
-                    何もないところから左ドラッグ：囲んだ点をまとめて選ぶ<LineBreak />
-                    Ctrl／Shift＋クリック：点を選択に足す・はずす<LineBreak />
-                    線の上をダブルクリック：点を足す　Delete：選んだ点を消す<LineBreak />
-                    2 本指スワイプ／ホイール：表示を移動<LineBreak />
-                    ピンチ／Ctrl＋ホイール：拡大・縮小<LineBreak />
-                    右（中）ドラッグ：表示を移動<LineBreak />
-                    青い丸：輪郭の制御点　四角：関節の中心<LineBreak />
-                    小さい丸：関節の直径<LineBreak />
-                    Ctrl+Z / Ctrl+Y：元に戻す / やり直し
-                </TextBlock>
-            </StackPanel>
-        </ScrollViewer>
+                    <GroupBox Style="{StaticResource Section}" Header="下書き（清書用の背景）">
+                        <StackPanel>
+                            <Button Content="➕ 下書きを読み込む…" Click="ImportUnderlay_Click" Style="{StaticResource AddButton}" HorizontalAlignment="Left" />
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="紙の下書きの写真を背景に敷き、その上で制御点を合わせて清書します。Shift＋ドラッグで下書きを動かせます。下書きは印刷されません。" />
+                            <StackPanel x:Name="UnderlayPanel" />
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox Style="{StaticResource Section}" Header="印刷">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition /><RowDefinition /><RowDefinition />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="パーツ" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="PartBox" Grid.Column="1" Margin="0,2">
+                                    <ComboBoxItem Content="頭" Tag="head" />
+                                    <ComboBoxItem Content="胸" Tag="chest" />
+                                    <ComboBoxItem Content="腰" Tag="pelvis" />
+                                    <ComboBoxItem Content="上腕" Tag="upperarm" />
+                                    <ComboBoxItem Content="前腕" Tag="forearm" />
+                                    <ComboBoxItem Content="手" Tag="hand" />
+                                    <ComboBoxItem Content="太もも" Tag="thigh" IsSelected="True" />
+                                    <ComboBoxItem Content="すね" Tag="shin" />
+                                    <ComboBoxItem Content="足" Tag="foot" />
+                                    <ComboBoxItem Content="すべて（1 つのファイルに）" Tag="all" />
+                                </ComboBox>
+                                <TextBlock Grid.Row="1" Text="用紙" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="PaperBox" Grid.Row="1" Grid.Column="1" Margin="0,2" SelectionChanged="PrintSettings_Changed">
+                                    <ComboBoxItem Content="A4" Tag="A4" />
+                                    <ComboBoxItem Content="A3" Tag="A3" />
+                                    <ComboBoxItem Content="Letter" Tag="Letter" />
+                                </ComboBox>
+                                <TextBlock Grid.Row="2" Text="向き" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="OrientationBox" Grid.Row="2" Grid.Column="1" Margin="0,2" SelectionChanged="PrintSettings_Changed">
+                                    <ComboBoxItem Content="自動（枚数が少ない方）" Tag="Auto" />
+                                    <ComboBoxItem Content="縦" Tag="Portrait" />
+                                    <ComboBoxItem Content="横" Tag="Landscape" />
+                                </ComboBox>
+                            </Grid>
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="📄 PDF を出力…" Click="ExportPdf_Click" Style="{StaticResource PrimaryOutputButton}" />
+                                <Button Content="💾 SVG を出力…" Click="ExportSvg_Click" Style="{StaticResource OutputButton}" />
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="選んだパーツの型紙（正面・側面）を出力します。PDF は Acrobat Reader などで開き、「実際のサイズ」で印刷し、10 cm スケールを定規で確認してください。" />
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox Style="{StaticResource Section}" Header="操作のしかた">
+                        <TextBlock Style="{StaticResource Hint}" Margin="0" LineHeight="19">
+                            左ドラッグ：点・基準線・関節を動かす<LineBreak />
+                            何もないところから左ドラッグ：囲んだ点をまとめて選ぶ<LineBreak />
+                            Ctrl／Shift＋クリック：点を選択に足す・はずす<LineBreak />
+                            線の上をダブルクリック：点を足す　Delete：選んだ点を消す<LineBreak />
+                            2 本指スワイプ／ホイール：表示を移動<LineBreak />
+                            ピンチ／Ctrl＋ホイール：拡大・縮小<LineBreak />
+                            右（中）ドラッグ：表示を移動<LineBreak />
+                            青い丸：輪郭の制御点　四角：関節の中心<LineBreak />
+                            小さい丸：関節の直径<LineBreak />
+                            Ctrl+Z / Ctrl+Y：元に戻す / やり直し
+                        </TextBlock>
+                    </GroupBox>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
         <local:BlueprintCanvas x:Name="Canvas" />
     </DockPanel>
 </Window>
