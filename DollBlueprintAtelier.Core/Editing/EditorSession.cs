@@ -634,18 +634,78 @@ public sealed class EditorSession
 
     /// <summary>
     /// Buttons for the selected item: on a control point of the head's front outline or profile, "grow the jaw line
-    /// out of this point" (D20).
+    /// out of this point" (D20); on a joint, or a contour's end point at a joint, fitting the joint and the outline of
+    /// each part ending there to each other (D26).
     /// </summary>
     public IReadOnlyList<EditorAction> SelectedActions()
     {
-        if (_selection.Count != 1 || Selected is not { Kind: HandleKind.ControlPoint } h || Blueprint.Face is not { } face)
-            return Array.Empty<EditorAction>();
+        if (_selection.Count != 1 || Selected is not { } h) return Array.Empty<EditorAction>();
         var actions = new List<EditorAction>();
-        if (h.ContourId == FaceGeometry.AnchorContour(ViewKind.Front) && face.JawFrontFrom != h.Index)
-            actions.Add(new EditorAction("あごの線（正面）をこの点から出す", () => SetJawAnchor(ViewKind.Front, h.Index)));
-        if (h.ContourId == FaceGeometry.AnchorContour(ViewKind.Side) && face.JawSideFrom != h.Index)
-            actions.Add(new EditorAction("あごの線（側面）をこの点から出す", () => SetJawAnchor(ViewKind.Side, h.Index)));
+        if (h.Kind == HandleKind.ControlPoint && Blueprint.Face is { } face)
+        {
+            if (h.ContourId == FaceGeometry.AnchorContour(ViewKind.Front) && face.JawFrontFrom != h.Index)
+                actions.Add(new EditorAction("あごの線（正面）をこの点から出す", () => SetJawAnchor(ViewKind.Front, h.Index)));
+            if (h.ContourId == FaceGeometry.AnchorContour(ViewKind.Side) && face.JawSideFrom != h.Index)
+                actions.Add(new EditorAction("あごの線（側面）をこの点から出す", () => SetJawAnchor(ViewKind.Side, h.Index)));
+        }
+        foreach (var end in JointEndsOf(h))
+        {
+            string joint = Names.Japanese(end.Joint);
+            if (!_lockedParts.Contains(end.Part.Id))
+                actions.Add(new EditorAction($"{end.Part.Name}の輪郭を{joint}の球に合わせる", () => FitContoursToJoint(end)));
+            actions.Add(new EditorAction($"{joint}の球を{end.Part.Name}の輪郭に合わせる", () => FitJointToContours(end)));
+        }
         return actions;
+    }
+
+    /// <summary>The joint ends a handle stands for: every part ending at a selected joint, or the part a contour end point closes.</summary>
+    private IEnumerable<JointEnd> JointEndsOf(Handle h)
+    {
+        if (h.Kind is HandleKind.JointCenter or HandleKind.JointDiameter)
+            return JointFit.EndsAt(h.Joint).Where(e => Blueprint.Joints.ContainsKey(e.Joint));
+        if (h.Kind == HandleKind.ControlPoint && Blueprint.Contours.TryGetValue(h.ContourId!, out var c) &&
+            JointFit.EndOfPoint(h.ContourId!, h.Index, c.Points.Count) is { } end && Blueprint.Joints.ContainsKey(end.Joint))
+            return new[] { end };
+        return Array.Empty<JointEnd>();
+    }
+
+    /// <summary>
+    /// Puts the end points of <paramref name="end"/>'s part on the joint's circle in both views (D26). One undo step.
+    /// Does nothing to a locked part. Returns false when nothing changed.
+    /// </summary>
+    public bool FitContoursToJoint(JointEnd end)
+    {
+        if (_lockedParts.Contains(end.Part.Id)) return false;
+        PushUndo();
+        if (JointFit.FitContoursToJoint(Blueprint, end, MinOffsetMm) == 0)
+        {
+            _undo.Pop();
+            return false;
+        }
+        AfterFit();
+        return true;
+    }
+
+    /// <summary>
+    /// Sets the joint's diameter so its circle touches the nearest end point of <paramref name="end"/>'s part (D26): the
+    /// ball stays inside the outline in both views. The center stays. One undo step. Returns false when nothing changed.
+    /// </summary>
+    public bool FitJointToContours(JointEnd end)
+    {
+        if (JointFit.DiameterFromContours(Blueprint, end) is not { } d || !Blueprint.Joints.TryGetValue(end.Joint, out var j))
+            return false;
+        PushUndo();
+        j.Diameter = Math.Max(MinDiameterMm, d);
+        AfterFit();
+        return true;
+    }
+
+    private void AfterFit()
+    {
+        IsDirty = true;
+        Rebuild();
+        RefreshSelection();
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private void SetJawAnchor(ViewKind view, int index)
