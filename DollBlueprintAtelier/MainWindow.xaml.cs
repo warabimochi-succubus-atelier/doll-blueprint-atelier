@@ -509,6 +509,12 @@ public partial class MainWindow : Window
     private void Redo_Click(object sender, RoutedEventArgs e) { _session.Redo(); Autosave(); }
     private void Fit_Click(object sender, RoutedEventArgs e) => Canvas.FitToView();
 
+    private void ShowAllHandles_Changed(object sender, RoutedEventArgs e)
+    {
+        Canvas.HandleDisplay = ShowAllHandlesBox.IsChecked == true ? HandleDisplay.All : HandleDisplay.Nearest;
+        Canvas.Focus();
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!ConfirmDiscard()) e.Cancel = true;

@@ -68,6 +68,30 @@ public sealed class EditorSession
         return best;
     }
 
+    /// <summary>
+    /// The handle nearest to <paramref name="world"/> measured in screen pixels (<paramref name="pxPerMm"/> is the
+    /// zoom), or null when none is within <paramref name="tolerancePx"/>, so a click on an empty spot still box
+    /// selects or pans. Locked and hidden parts have no handles, so they are never picked. Same weighting as
+    /// <see cref="HitTest"/>: control points win over joints and lines when close together.
+    /// </summary>
+    public Handle? NearestHandle(Vec2 world, double pxPerMm, double tolerancePx) =>
+        pxPerMm > 0 ? HitTest(world, tolerancePx / pxPerMm) : null;
+
+    /// <summary>
+    /// The handles the editor draws (SPEC 5). <see cref="HandleDisplay.All"/> draws every handle.
+    /// <see cref="HandleDisplay.Nearest"/> keeps the outlines clear: only the selected handles, the one under the
+    /// cursor (<paramref name="hover"/>) and the reference lines' markers, which sit beside the views and name the lines.
+    /// </summary>
+    public IEnumerable<Handle> HandlesToDraw(Handle? hover, HandleDisplay display)
+    {
+        foreach (var h in Scene.Handles)
+        {
+            if (display == HandleDisplay.All || h.Kind == HandleKind.Landmark || IsSelected(h) ||
+                (hover is not null && SameItem(h, hover)))
+                yield return h;
+        }
+    }
+
     private readonly List<Handle> _selection = new();
     private List<(Handle Handle, Vec2 Start)>? _group;
     private Vec2 _dragStart;
@@ -371,7 +395,8 @@ public sealed class EditorSession
         if (Selected is null && _selection.Count > 0) Selected = _selection[^1];
     }
 
-    private static bool SameItem(Handle a, Handle b) =>
+    /// <summary>Whether two handles grab the same item (positions may differ after a change).</summary>
+    public static bool SameItem(Handle a, Handle b) =>
         a.Kind == b.Kind && a.ContourId == b.ContourId && a.Index == b.Index && a.Landmark == b.Landmark &&
         a.Joint == b.Joint && a.View == b.View;
 

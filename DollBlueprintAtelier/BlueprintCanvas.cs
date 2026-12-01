@@ -17,7 +17,10 @@ namespace DollBlueprintAtelier;
 /// </summary>
 public sealed class BlueprintCanvas : FrameworkElement
 {
+    /// <summary>Reach of a click on a point when every point is drawn, and for telling a point from a line (double-click).</summary>
     private const double HitTolerancePx = 9;
+    /// <summary>Reach when points are hidden: the nearest point within this lights up and a click picks it.</summary>
+    private const double NearestTolerancePx = 16;
     private const double HandleRadiusPx = 4.5;
     private const double SmallHandleRadiusPx = 3;
 
@@ -28,6 +31,25 @@ public sealed class BlueprintCanvas : FrameworkElement
     private Vector _panOffsetStart;
     private bool _dragging;
     private Handle? _hover;
+    private HandleDisplay _handleDisplay = HandleDisplay.Nearest;
+
+    /// <summary>
+    /// Which points are drawn (SPEC 5): by default only the one nearest the cursor and the selected ones, so the
+    /// outlines stay clear; <see cref="HandleDisplay.All"/> draws every point as before.
+    /// </summary>
+    public HandleDisplay HandleDisplay
+    {
+        get => _handleDisplay;
+        set
+        {
+            _handleDisplay = value;
+            InvalidateVisual();
+        }
+    }
+
+    private double PickTolerancePx => _handleDisplay == HandleDisplay.Nearest ? NearestTolerancePx : HitTolerancePx;
+
+    private Handle? Pick(Point pos) => _session?.NearestHandle(ToWorld(pos), _scale, PickTolerancePx);
 
     public EditorSession? Session
     {
@@ -92,7 +114,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         foreach (var u in scene.Underlays) DrawUnderlay(dc, u);
         foreach (var item in scene.Items) DrawItem(dc, item);
 
-        foreach (var h in scene.Handles)
+        foreach (var h in _session.HandlesToDraw(_hover, _handleDisplay))
         {
             var p = ToScreen(h.Position);
             bool selected = _session.IsSelected(h), hover = Same(h, _hover);
@@ -330,8 +352,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         return b;
     }
 
-    private static bool Same(Handle? a, Handle? b) => a is not null && b is not null &&
-        a.Kind == b.Kind && a.ContourId == b.ContourId && a.Index == b.Index && a.Landmark == b.Landmark && a.Joint == b.Joint && a.View == b.View;
+    private static bool Same(Handle? a, Handle? b) => a is not null && b is not null && EditorSession.SameItem(a, b);
 
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
@@ -354,11 +375,12 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
-        var hit = _session.HitTest(ToWorld(pos), HitTolerancePx / _scale);
+        var hit = Pick(pos);
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-        // Double-click on a curve (not on a point): add a point there
-        if (e.ClickCount == 2 && hit is null && !ctrl && !shift)
+        // Double-click on a curve (not on a point): add a point there. Judged with the small reach, so a curve can be
+        // double-clicked close to a hidden point
+        if (e.ClickCount == 2 && _session.NearestHandle(ToWorld(pos), _scale, HitTolerancePx) is null && !ctrl && !shift)
         {
             if (_session.InsertPointAt(ToWorld(pos), HitTolerancePx * 1.5 / _scale))
                 DragCompleted?.Invoke(this, EventArgs.Empty);
@@ -433,11 +455,22 @@ public sealed class BlueprintCanvas : FrameworkElement
             InvalidateVisual();
             return;
         }
-        var hover = _session.HitTest(ToWorld(pos), HitTolerancePx / _scale);
+        var hover = Pick(pos);
         if (!Same(hover, _hover))
         {
             _hover = hover;
             Cursor = hover is null ? Cursors.Arrow : hover.Kind == HandleKind.Landmark ? Cursors.SizeNS : Cursors.Hand;
+            InvalidateVisual();
+        }
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        // A hidden point lit up by the cursor goes away with it (not while dragging, when the mouse is captured)
+        if (_hover is not null && !IsMouseCaptured)
+        {
+            _hover = null;
             InvalidateVisual();
         }
     }
@@ -497,7 +530,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     private void ShowContextMenu(Point pos)
     {
         if (_session is null || _session.Fitting is not null) return;
-        var hit = _session.HitTest(ToWorld(pos), HitTolerancePx / _scale);
+        var hit = Pick(pos);
         if (hit is null) return;
         if (!_session.IsSelected(hit) || _session.Selection.Count != 1) _session.Select(hit);
         var actions = _session.SelectedActions();
