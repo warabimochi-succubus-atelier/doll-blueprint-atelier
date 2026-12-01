@@ -12,7 +12,8 @@ namespace DollBlueprintAtelier;
 
 /// <summary>
 /// Draws <see cref="EditorScene"/> and passes the mouse to <see cref="EditorSession"/> (SPEC 9.1: the editing logic
-/// lives in Core). Left drag moves a handle, right / middle drag pans, the wheel zooms around the cursor.
+/// lives in Core). Left drag moves a handle, right / middle drag pans, a right click on a handle opens its menu, the
+/// wheel zooms around the cursor.
 /// </summary>
 public sealed class BlueprintCanvas : FrameworkElement
 {
@@ -443,10 +444,13 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
-        if (_panStart is not null && e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+        if (_panStart is { } panFrom && e.ChangedButton is MouseButton.Right or MouseButton.Middle)
         {
             _panStart = null;
             ReleaseMouseCapture();
+            // A right click without moving opens the menu of the point / joint under the cursor
+            var pos = e.GetPosition(this);
+            if (e.ChangedButton == MouseButton.Right && (pos - panFrom).Length < 3) ShowContextMenu(pos);
             return;
         }
         if (_movingUnderlayFrom is not null && e.ChangedButton == MouseButton.Left)
@@ -484,6 +488,32 @@ public sealed class BlueprintCanvas : FrameworkElement
             ReleaseMouseCapture();
             DragCompleted?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>
+    /// Selects the handle under <paramref name="pos"/> and shows its actions (the panel's buttons, e.g. fitting a joint
+    /// and a part's outline to each other) as a menu. Nothing happens when there is no handle or it has no actions.
+    /// </summary>
+    private void ShowContextMenu(Point pos)
+    {
+        if (_session is null || _session.Fitting is not null) return;
+        var hit = _session.HitTest(ToWorld(pos), HitTolerancePx / _scale);
+        if (hit is null) return;
+        if (!_session.IsSelected(hit) || _session.Selection.Count != 1) _session.Select(hit);
+        var actions = _session.SelectedActions();
+        if (actions.Count == 0) return;
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = this };
+        foreach (var a in actions)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = a.Label };
+            item.Click += (_, _) =>
+            {
+                a.Run();
+                DragCompleted?.Invoke(this, EventArgs.Empty);
+            };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
     }
 
     /// <summary>Deletes the selected outline points; a message for any that must stay goes to <see cref="Notice"/>.</summary>
