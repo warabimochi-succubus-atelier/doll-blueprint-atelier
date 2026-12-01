@@ -66,17 +66,6 @@ public class TorsoTests
     }
 
     [Fact]
-    public void Torso_gauges_are_labeled_G_to_L_and_say_left_and_right()
-    {
-        var bp = New();
-        Assert.Equal(new[] { "G", "H", "I" }, GaugeSheetBuilder.Gauges(bp, PartCatalog.Chest).Select(g => g.Section.Label));
-        Assert.Equal(new[] { "J", "K", "L" }, GaugeSheetBuilder.Gauges(bp, PartCatalog.Pelvis).Select(g => g.Section.Label));
-        var sheet = GaugeSheetBuilder.Build(bp, PartCatalog.Chest);
-        Assert.Contains(sheet.Content.OfType<TextItem>(), t => t.Text == "左");
-        Assert.DoesNotContain(sheet.Notes, n => n.Contains("左脚"));
-    }
-
-    [Fact]
     public void Torso_template_prints_the_whole_piece_with_shoulder_circles()
     {
         var sheet = PartSheetBuilder.Build(New(), PartCatalog.Chest);
@@ -111,14 +100,10 @@ public class TorsoTests
         json["joints"]!.AsObject().Remove("waist");
         var contours = json["contours"]!.AsObject();
         foreach (var id in PartCatalog.Chest.ContourIds.Concat(PartCatalog.Pelvis.ContourIds)) contours.Remove(id);
-        var sections = json["sections"]!.AsArray();
-        for (int i = sections.Count - 1; i >= 0; i--)
-            if ((string)sections[i]!["part"]! is "chest" or "pelvis") sections.RemoveAt(i);
 
         var back = BlueprintJson.Deserialize(json.ToJsonString());
         Assert.True(back.Joints.ContainsKey(JointId.Waist));
         Assert.True(back.Contours.ContainsKey(PartCatalog.Chest.FrontOuter));
         Assert.Equal(77, back.Contours[PartCatalog.Thigh.FrontOuter].Points[1].Offset);
-        Assert.Equal(21, back.Sections.Count);
     }
 }

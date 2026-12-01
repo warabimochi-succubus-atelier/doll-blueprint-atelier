@@ -3,12 +3,12 @@ using DollBlueprintAtelier.Parts;
 
 namespace DollBlueprintAtelier.Geometry;
 
-/// <summary>Width and depth of a part at one height, approximated by an ellipse (SPEC 6.4).</summary>
+/// <summary>Width and depth of a part at one height, from the front and side views.</summary>
 /// <param name="Width">Front-view width (outer − inner), mm.</param>
 /// <param name="Depth">Side-view depth (front − back), mm.</param>
 /// <param name="CenterX">Midpoint of the width in the front view (x), mm.</param>
 /// <param name="CenterZ">Midpoint of the depth in the side view (z), mm.</param>
-public sealed record SectionEllipse(double Y, double Width, double Depth, double CenterX, double CenterZ);
+public sealed record SectionSize(double Y, double Width, double Depth, double CenterX, double CenterZ);
 
 /// <summary>
 /// Turns the design data into positions in "view space": front view (x, y) or side view (z, y), y up from the sole,
@@ -95,10 +95,8 @@ public static class BlueprintGeometry
 
     private static CubicBezier Line(Vec2 a, Vec2 b) => new(a, Vec2.Lerp(a, b, 1 / 3.0), Vec2.Lerp(a, b, 2 / 3.0), b);
 
-    public static double SectionY(Blueprint bp, Section s) => bp.Y(s.From) + (bp.Y(s.To) - bp.Y(s.From)) * s.T;
-
-    /// <summary>The ellipse of a part at height y, or null when a contour does not reach that height.</summary>
-    public static SectionEllipse? SectionAt(Blueprint bp, PartDefinition part, double y)
+    /// <summary>The width and depth of a part at height y, or null when a contour does not reach that height.</summary>
+    public static SectionSize? SectionAt(Blueprint bp, PartDefinition part, double y)
     {
         double? outer = XAt(part.FrontOuter);
         double? inner = part.Symmetric
@@ -106,7 +104,7 @@ public static class BlueprintGeometry
             : XAt(part.FrontInner);
         double? front = XAt(part.SideFront), back = XAt(part.SideBack);
         if (outer is null || inner is null || front is null || back is null) return null;
-        return new SectionEllipse(
+        return new SectionSize(
             y,
             Width: outer.Value - inner.Value,
             Depth: front.Value - back.Value,

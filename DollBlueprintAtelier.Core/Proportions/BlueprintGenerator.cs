@@ -46,7 +46,6 @@ public static class BlueprintGenerator
         foreach (var (id, r) in ProportionTable.Joints) bp.Joints[id] = NewJoint(r, total);
 
         bp.Contours = new Dictionary<string, Contour>();
-        bp.Sections = new List<Section>();
         foreach (var part in PartCatalog.All) AddPartDefaults(bp, part);
         bp.FootSole = DefaultFootSole(bp);
         bp.Palm = DefaultPalm(bp);
@@ -153,7 +152,7 @@ public static class BlueprintGenerator
     }
 
     /// <summary>
-    /// Adds default contours and sections for parts the design does not have yet, e.g. a file saved before the shin
+    /// Adds default contours for parts the design does not have yet, e.g. a file saved before the shin
     /// and foot existed (SPEC 11.1 D8), and the default sole when it is missing (D9). Parts already in the design are
     /// left as they are. Returns true when it added any.
     /// </summary>
@@ -172,7 +171,6 @@ public static class BlueprintGenerator
         {
             if (part.ContourIds.All(bp.Contours.ContainsKey)) continue;
             foreach (var id in part.ContourIds) bp.Contours.Remove(id);
-            bp.Sections.RemoveAll(s => s.Part == part.Id);
             AddPartDefaults(bp, part);
             added = true;
         }
@@ -274,9 +272,6 @@ public static class BlueprintGenerator
             Add(part.SideBack, row.T, row.SideBack);
         }
         foreach (var (id, contour) in c) bp.Contours[id] = contour;
-
-        if (ProportionTable.Sections.TryGetValue(part.Id, out var sections))
-            bp.Sections.AddRange(sections.Select(s => new Section { Part = part.Id, Label = s.Label, From = part.Bottom, To = part.Top, T = s.T }));
 
         void Add(string contourId, double t, double ratio) =>
             c[contourId].Points.Add(new ControlPoint(part.Bottom, part.Top, t, Round(ratio * total)));

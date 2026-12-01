@@ -23,8 +23,6 @@ public class LowerLegTests
         foreach (var part in PartCatalog.All)
             foreach (var id in part.ContourIds)
                 Assert.True(bp.Contours.ContainsKey(id), id);
-        Assert.Equal(new[] { "S", "T", "U", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "A", "B", "C", "D", "E", "F" }, bp.Sections.Select(s => s.Label));
-        Assert.DoesNotContain(bp.Sections, s => s.Part == "foot");
     }
 
     [Fact]
@@ -39,12 +37,14 @@ public class LowerLegTests
     }
 
     [Fact]
-    public void Calf_is_deepest_near_gauge_D()
+    public void Calf_is_deeper_than_the_ankle()
     {
         var bp = BlueprintGenerator.Create("1/4", 6.5);
-        var gauges = GaugeSheetBuilder.Gauges(bp, PartCatalog.Shin);
-        Assert.Equal(new[] { "D", "E", "F" }, gauges.Select(g => g.Section.Label));
-        Assert.True(gauges[0].Ellipse.Depth > gauges[2].Ellipse.Depth);
+        var shin = PartCatalog.Shin;
+        double Y(double t) => bp.Y(shin.Bottom) + (bp.Y(shin.Top) - bp.Y(shin.Bottom)) * t;
+        var calf = BlueprintGeometry.SectionAt(bp, shin, Y(0.70))!;
+        var ankle = BlueprintGeometry.SectionAt(bp, shin, Y(0.20))!;
+        Assert.True(calf.Depth > ankle.Depth);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class LowerLegTests
     }
 
     [Fact]
-    public void Foot_template_has_one_joint_and_no_gauge_page()
+    public void Foot_template_has_one_joint_and_one_page()
     {
         var bp = BlueprintGenerator.Create("1/4", 6.5);
         var sheet = PartSheetBuilder.Build(bp, PartCatalog.Foot);
@@ -78,21 +78,19 @@ public class LowerLegTests
     }
 
     [Fact]
-    public void All_parts_print_template_and_gauges_in_order()
+    public void All_parts_print_their_templates_in_order()
     {
         var bp = BlueprintGenerator.Create("1/4", 6.5);
         var pages = OutputDocument.ForParts(bp, PartCatalog.All, Date);
-        // head, chest, hips, upper arm, forearm, thigh, shin: template + gauges each; hand, foot: template only
-        Assert.Equal(16, pages.Count);
+        Assert.Equal(9, pages.Count);
         var titles = pages.Select(p => p.Items.OfType<TextItem>().First().Text).ToList();
         Assert.Equal(new[]
         {
-            "頭 型紙（正面・側面）", "頭 断面ゲージ",
-            "胸 型紙（正面・側面）", "胸 断面ゲージ", "腰 型紙（正面・側面）", "腰 断面ゲージ",
-            "上腕 型紙（正面・側面）", "上腕 断面ゲージ", "前腕 型紙（正面・側面）", "前腕 断面ゲージ", "手 型紙（正面・側面）",
-            "太もも 型紙（正面・側面）", "太もも 断面ゲージ", "すね 型紙（正面・側面）", "すね 断面ゲージ", "足 型紙（正面・側面）",
+            "頭 型紙（正面・側面）", "胸 型紙（正面・側面）", "腰 型紙（正面・側面）",
+            "上腕 型紙（正面・側面）", "前腕 型紙（正面・側面）", "手 型紙（正面・側面）",
+            "太もも 型紙（正面・側面）", "すね 型紙（正面・側面）", "足 型紙（正面・側面）",
         }, titles);
-        Assert.Contains("ページ 16/16", pages[15].Items.OfType<TextItem>().Select(t => t.Text));
+        Assert.Contains("ページ 9/9", pages[8].Items.OfType<TextItem>().Select(t => t.Text));
     }
 
     [Fact]
@@ -103,15 +101,21 @@ public class LowerLegTests
         var json = JsonNode.Parse(BlueprintJson.Serialize(bp))!.AsObject();
         var contours = json["contours"]!.AsObject();
         foreach (var id in PartCatalog.Shin.ContourIds.Concat(PartCatalog.Foot.ContourIds)) contours.Remove(id);
-        var sections = json["sections"]!.AsArray();
-        for (int i = sections.Count - 1; i >= 0; i--)
-            if ((string)sections[i]!["part"]! is "shin" or "foot") sections.RemoveAt(i);
 
         var back = BlueprintJson.Deserialize(json.ToJsonString());
         Assert.Equal(99, back.Contours[PartCatalog.Thigh.FrontOuter].Points[2].Offset);
         Assert.True(back.Contours.ContainsKey(PartCatalog.Shin.SideBack));
         Assert.True(back.Contours.ContainsKey(PartCatalog.Foot.SideFront));
-        Assert.Equal(21, back.Sections.Count);
+    }
+
+    [Fact]
+    public void Older_file_with_gauge_heights_opens_and_saves_without_them()
+    {
+        var json = JsonNode.Parse(BlueprintJson.Serialize(BlueprintGenerator.Create("1/4", 6.5)))!.AsObject();
+        json["sections"] = JsonNode.Parse("""[{ "part": "thigh", "label": "A", "from": "knee", "to": "crotch", "t": 0.75 }]""");
+        var back = BlueprintJson.Deserialize(json.ToJsonString());
+        Assert.True(back.Extra is null || !back.Extra.ContainsKey("sections"));
+        Assert.DoesNotContain("\"sections\"", BlueprintJson.Serialize(back));
     }
 
     [Fact]

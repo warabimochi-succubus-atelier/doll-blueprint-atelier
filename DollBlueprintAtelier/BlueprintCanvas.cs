@@ -158,10 +158,6 @@ public sealed class BlueprintCanvas : FrameworkElement
                     dc.DrawEllipse(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(90, 60, 130)),
                         null, p, 3, 3);
                     break;
-                case HandleKind.Section:
-                    dc.DrawRectangle(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(40, 140, 90)),
-                        null, new Rect(p.X - 3, p.Y - 3, 6, 6));
-                    break;
             }
         }
 
@@ -440,7 +436,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (!Same(hover, _hover))
         {
             _hover = hover;
-            Cursor = hover is null ? Cursors.Arrow : hover.Kind == HandleKind.Landmark || hover.Kind == HandleKind.Section ? Cursors.SizeNS : Cursors.Hand;
+            Cursor = hover is null ? Cursors.Arrow : hover.Kind == HandleKind.Landmark ? Cursors.SizeNS : Cursors.Hand;
             InvalidateVisual();
         }
     }

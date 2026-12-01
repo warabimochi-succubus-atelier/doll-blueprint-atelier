@@ -25,11 +25,11 @@ public class SheetTests
         Assert.Equal(expected, SheetComposer.Count(content, area, overlap));
 
     [Fact]
-    public void Quarter_scale_thigh_fits_one_A4_page_per_sheet()
+    public void Quarter_scale_thigh_fits_one_A4_page()
     {
         var bp = BlueprintGenerator.Create("1/4", 6.5);
         var pages = OutputDocument.ForPart(bp, PartCatalog.Thigh, Date);
-        Assert.Equal(2, pages.Count);
+        Assert.Single(pages);
         Assert.All(pages, p => Assert.Equal((210.0, 297.0), (p.WidthMm, p.HeightMm)));
     }
 
@@ -51,14 +51,11 @@ public class SheetTests
     }
 
     [Fact]
-    public void Paired_part_says_it_is_one_side_only_and_gauges_say_ellipse()
+    public void Paired_part_says_it_is_one_side_only()
     {
         var bp = BlueprintGenerator.Create("1/4", 6.5);
         var part = PartSheetBuilder.Build(bp, PartCatalog.Thigh);
         Assert.Contains(part.Notes, n => n.Contains("裏返して"));
-        var gauges = GaugeSheetBuilder.Build(bp, PartCatalog.Thigh);
-        Assert.Contains(gauges.Notes, n => n.Contains("楕円近似"));
-        Assert.Equal(3, GaugeSheetBuilder.Gauges(bp, PartCatalog.Thigh).Count);
     }
 
     [Fact]
@@ -70,10 +67,10 @@ public class SheetTests
         PdfExporter.Export(ms, pages, "test");
         string text = Encoding.Latin1.GetString(ms.ToArray());
         Assert.StartsWith("%PDF-1.7", text);
-        Assert.Contains("/Count 2", text);
+        Assert.Contains("/Count 1", text);
         Assert.Contains("/PrintScaling /None", text);
         // A4 = 595.276 × 841.89 pt
-        Assert.Equal(2, Regex.Matches(text, @"/MediaBox \[0 0 595\.276 841\.89\]").Count);
+        Assert.Single(Regex.Matches(text, @"/MediaBox \[0 0 595\.276 841\.89\]"));
     }
 
     [Fact]
