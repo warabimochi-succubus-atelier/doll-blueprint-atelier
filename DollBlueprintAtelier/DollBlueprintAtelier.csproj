@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Version>0.1.0</Version>
     <Title>Doll Blueprint Atelier</Title>
     <AssemblyTitle>Doll Blueprint Atelier</AssemblyTitle>
@@ -14,6 +15,10 @@
     <Company>わらびもちサキュバス工房</Company>
     <Copyright>© 2026 わらびもちサキュバス工房</Copyright>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\AppIcon.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="DollBlueprintAtelier.Tests" />
