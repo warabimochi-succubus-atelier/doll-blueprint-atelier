@@ -28,6 +28,21 @@ public class FocusTests
     }
 
     [Fact]
+    public void Clicking_a_joint_while_focused_tells_the_panel_at_once()
+    {
+        // Pressing on a point without moving it must update 「選択中」 right away (it used to wait for a move)
+        var s = NewSession();
+        s.FocusPart("head");
+        var joint = s.Scene.Handles.First(h => h.Kind == HandleKind.JointCenter);
+        int changed = 0;
+        s.Changed += (_, _) => changed++;
+        s.BeginDrag(joint);
+        s.EndDrag();
+        Assert.True(changed > 0);
+        Assert.StartsWith("関節：", s.SelectedTitle());
+    }
+
+    [Fact]
     public void Leaving_the_focus_brings_back_the_earlier_show_and_edit_settings()
     {
         var s = NewSession();

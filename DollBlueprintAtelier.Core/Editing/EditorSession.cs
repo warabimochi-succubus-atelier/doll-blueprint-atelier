@@ -168,6 +168,8 @@ public sealed class EditorSession
             _selection.Add(handle);
         }
         Selected = handle;
+        // A click without moving never reaches DragTo: tell the side panel about the new selection now
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void DragTo(Vec2 world)
