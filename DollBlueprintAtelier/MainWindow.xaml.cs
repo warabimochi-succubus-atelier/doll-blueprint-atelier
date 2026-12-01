@@ -45,12 +45,14 @@ public partial class MainWindow : Window
         _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create());
         _session.Changed += (_, _) => RefreshPanel();
         Canvas.Session = _session;
-        // One row per part: name, 表示 (shown), 編集 (editable). Locking keeps the outline visible without handles.
-        var header = new[] { "パーツ", "表示", "編集" };
+        // One table, one row per part: name, 表示 (shown), 編集 (editable), 集中 (focus on it, D19).
+        // Locking keeps the outline visible without handles; the focused row is lit.
+        var header = new[] { "パーツ", "表示", "編集", "" };
         PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
         for (int c = 0; c < header.Length; c++)
         {
-            var t = new TextBlock { Text = header[c], Foreground = ThemeBrush("TextMuted"), FontSize = 11 };
+            var t = new TextBlock { Text = header[c], Foreground = ThemeBrush("TextMuted"), FontSize = 11, Margin = new Thickness(6, 0, 0, 4) };
+            if (c is 1 or 2) t.Margin = new Thickness(0, 0, 0, 4);
             Grid.SetColumn(t, c);
             PartVisibilityPanel.Children.Add(t);
         }
@@ -59,17 +61,26 @@ public partial class MainWindow : Window
         {
             PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
             string id = part.Id;
-            var name = new TextBlock { Text = part.Name, VerticalAlignment = VerticalAlignment.Center };
-            var shown = new CheckBox { IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
-            var editable = new CheckBox { IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
+            var p = part;
+            var band = new Border { CornerRadius = new CornerRadius(4), Background = System.Windows.Media.Brushes.Transparent };
+            Grid.SetColumnSpan(band, 4);
+            var name = new TextBlock { Text = part.Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+            var shown = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の線を表示します" };
+            var editable = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の点を出して動かせるようにします" };
+            var focus = new Button
+            {
+                Content = "集中", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 2, 2, 2), FontSize = 12,
+                ToolTip = $"{part.Name}だけを編集します（ほかのパーツは薄く表示してロック）",
+            };
             shown.Click += (_, _) =>
             {
                 _session.SetPartVisible(id, shown.IsChecked == true);
                 editable.IsEnabled = shown.IsChecked == true;
             };
             editable.Click += (_, _) => _session.SetPartEditable(id, editable.IsChecked == true);
-            _partBoxes[id] = (shown, editable);
-            foreach (var (el, col) in new (UIElement, int)[] { (name, 0), (shown, 1), (editable, 2) })
+            focus.Click += (_, _) => Focus(p);
+            _partRows[id] = (shown, editable, focus, band, name);
+            foreach (var (el, col) in new (UIElement, int)[] { (band, 0), (name, 0), (shown, 1), (editable, 2), (focus, 3) })
             {
                 Grid.SetRow(el, row);
                 Grid.SetColumn(el, col);
@@ -77,17 +88,6 @@ public partial class MainWindow : Window
             }
             row++;
         }
-        // Focus on one part (D19): a button per part, and one to go back to the whole doll
-        foreach (var part in PartCatalog.All)
-        {
-            var b = new Button { Content = part.Name, Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 1, 6, 1), Tag = part.Id };
-            var p = part;
-            b.Click += (_, _) => Focus(p);
-            FocusPanel.Children.Add(b);
-        }
-        var all = new Button { Content = "全体に戻す", Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 1, 6, 1) };
-        all.Click += (_, _) => ExitFocus();
-        FocusPanel.Children.Add(all);
         Canvas.DragCompleted += (_, _) => Autosave();
         Canvas.Notice += (_, message) => StatusText.Text = message;
         Canvas.FitError += (_, message) =>
@@ -530,7 +530,9 @@ public partial class MainWindow : Window
         Canvas.Focus();
     }
 
-    private readonly Dictionary<string, (CheckBox Shown, CheckBox Editable)> _partBoxes = new();
+    private readonly Dictionary<string, (CheckBox Shown, CheckBox Editable, Button Focus, Border Band, TextBlock Name)> _partRows = new();
+
+    private void ExitFocus_Click(object sender, RoutedEventArgs e) => ExitFocus();
 
     /// <summary>Focus on one part (D19): the others faint and locked, the view zoomed to it.</summary>
     private void Focus(PartDefinition part)
@@ -553,13 +555,18 @@ public partial class MainWindow : Window
     /// <summary>The 表示 / 編集 checkboxes as the session has them (after a focus changed them).</summary>
     private void SyncPartBoxes()
     {
-        foreach (var (id, (shown, editable)) in _partBoxes)
+        foreach (var (id, (shown, editable, focus, band, name)) in _partRows)
         {
             shown.IsChecked = !_session.HiddenParts.Contains(id);
             editable.IsChecked = !_session.LockedParts.Contains(id);
             editable.IsEnabled = shown.IsChecked == true;
+            bool focused = id == _session.FocusedPart;
+            band.Background = focused ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0x3A, 0x5F)) : System.Windows.Media.Brushes.Transparent;
+            name.Foreground = focused ? ThemeBrush("TextAccent") : ThemeBrush("TextPrimary");
+            name.FontWeight = focused ? FontWeights.SemiBold : FontWeights.Normal;
+            focus.Content = focused ? "集中中" : "集中";
+            focus.IsEnabled = !focused;
         }
-        foreach (var b in FocusPanel.Children.OfType<Button>())
-            b.FontWeight = b.Tag is string t && t == _session.FocusedPart ? FontWeights.Bold : FontWeights.Normal;
+        ExitFocusButton.Visibility = _session.FocusedPart is null ? Visibility.Collapsed : Visibility.Visible;
     }
 }
