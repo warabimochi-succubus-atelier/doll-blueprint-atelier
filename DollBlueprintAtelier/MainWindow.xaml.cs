@@ -36,7 +36,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ShowLogoAndVersion();
+        ShowLogo();
         CommandBindings.Add(new CommandBinding(UndoCommand, (_, _) => _session!.Undo()));
         CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => _session!.Redo()));
         CommandBindings.Add(new CommandBinding(SaveCommand, (_, _) => Save(false)));
@@ -249,17 +249,17 @@ public partial class MainWindow : Window
     /// <summary>A color of the dark theme (App.xaml), for controls built in code.</summary>
     private static System.Windows.Media.Brush ThemeBrush(string key) => (System.Windows.Media.Brush)Application.Current.FindResource(key);
 
-    /// <summary>The toolbar logo: the 64 px image of the app icon (an Image would pick its first, 16 px, frame) and the version.</summary>
-    private void ShowLogoAndVersion()
+    /// <summary>The toolbar logo: the 64 px image of the app icon (an Image would pick its first, 16 px, frame).</summary>
+    private void ShowLogo()
     {
         var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(
             new Uri("pack://application:,,,/Assets/AppIcon.ico"),
             System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
         LogoImage.Source = decoder.Frames.Where(f => f.PixelWidth >= 56).OrderBy(f => f.PixelWidth).FirstOrDefault()
             ?? decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
-        var version = typeof(MainWindow).Assembly.GetName().Version;
-        VersionText.Text = version is null ? "" : $"v{version.Major}.{version.Minor}.{version.Build}";
     }
+
+    private void About_Click(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
 
     /// <summary>A labeled number box that commits on Enter or when it loses focus.</summary>
     private DockPanel ValueRow(EditableValue v, string format)

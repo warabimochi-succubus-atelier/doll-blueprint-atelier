@@ -14,15 +14,15 @@
     </Window.InputBindings>
     <!-- Laid out like Doll Iris Atelier: toolbar on top, the canvas on the left, the settings panel on the right, status bar below -->
     <DockPanel>
-        <!-- Top toolbar: app name | file | edit history | view -->
+        <!-- Top toolbar: app name | file | edit history | view | about -->
         <Border DockPanel.Dock="Top" Background="{StaticResource BgMedium}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
                     <Image x:Name="LogoImage" Width="28" Height="28" Margin="0,0,10,0" Stretch="Uniform"
                            RenderOptions.BitmapScalingMode="HighQuality" />
-                    <TextBlock Text="Doll Blueprint Atelier" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Static local:AppInfo.Name}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
                     <Border Background="#1E3A5F" CornerRadius="4" Margin="8,0,0,0" Padding="6,2" VerticalAlignment="Center">
-                        <TextBlock x:Name="VersionText" FontSize="10" Foreground="{StaticResource TextAccent}" FontWeight="SemiBold" />
+                        <TextBlock Text="{x:Static local:AppInfo.VersionLabel}" FontSize="10" Foreground="{StaticResource TextAccent}" FontWeight="SemiBold" />
                     </Border>
                 </StackPanel>
                 <!-- WrapPanel: buttons move to a second row instead of being cut off in a narrow window -->
@@ -43,6 +43,11 @@
                     <CheckBox x:Name="ShowAllHandlesBox" Content="点をすべて表示" VerticalAlignment="Center" Margin="12,2,0,2"
                               Checked="ShowAllHandles_Changed" Unchecked="ShowAllHandles_Changed"
                               ToolTip="オフ：線を見やすくするため、点はカーソルのいちばん近くのものと選んだものだけを出します。&#x0a;オン：すべての点を出します" />
+
+                    <Border Style="{StaticResource ToolbarSeparator}" />
+
+                    <Button Content="ⓘ" Click="About_Click" FontSize="14" Padding="9,3" Margin="0,2,0,2"
+                            ToolTip="バージョン情報（作者・説明書の場所）" />
                 </WrapPanel>
             </DockPanel>
         </Border>

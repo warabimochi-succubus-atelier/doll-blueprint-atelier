@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <!-- The only place the version is written: AppInfo.VersionLabel reads it from the assembly -->
     <Version>0.1.0</Version>
     <Title>Doll Blueprint Atelier</Title>
     <AssemblyTitle>Doll Blueprint Atelier</AssemblyTitle>
@@ -18,6 +19,8 @@
 
   <ItemGroup>
     <Resource Include="Assets\AppIcon.ico" />
+    <Resource Include="Assets\AppIcon.png" />
+    <Resource Include="Assets\AuthorLogo.png" />
   </ItemGroup>
 
   <ItemGroup>
