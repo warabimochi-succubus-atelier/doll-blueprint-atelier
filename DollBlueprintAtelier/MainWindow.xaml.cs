@@ -154,7 +154,10 @@ public partial class MainWindow : Window
             button.Click += (_, _) => { a.Run(); Autosave(); };
             SelectionFields.Children.Add(button);
         }
-        DeletePointsButton.IsEnabled = _session.Selection.Any(Editing.EditorSession.Groupable);
+        // Shown only while it has something to delete, so the selection box stays short
+        DeletePointsButton.Visibility = _session.Selection.Any(Editing.EditorSession.Groupable) ? Visibility.Visible : Visibility.Collapsed;
+        UndoButton.IsEnabled = _session.CanUndo;
+        RedoButton.IsEnabled = _session.CanRedo;
         UpdateTitle();
     }
 
