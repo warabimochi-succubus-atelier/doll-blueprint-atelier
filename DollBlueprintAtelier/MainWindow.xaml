@@ -93,18 +93,23 @@
 
                             <Expander Style="{StaticResource FoldSection}" Header="パーツの表示と編集" IsExpanded="True">
                                 <StackPanel>
-                                    <TextBlock Text="1 つのパーツに集中（ほかは薄く表示してロック）" Style="{StaticResource FieldLabel}"
-                                               FontSize="12" Margin="0,0,0,4" TextWrapping="Wrap" />
-                                    <WrapPanel x:Name="FocusPanel" />
-                                    <Grid x:Name="PartVisibilityPanel" Margin="0,10,0,0">
+                                    <!-- Shown only while focused on one part, above the table so it needs no scrolling -->
+                                    <Button x:Name="ExitFocusButton" Content="↩ 全体に戻す" Click="ExitFocus_Click" Style="{StaticResource AddButton}"
+                                            HorizontalAlignment="Stretch" Margin="0,0,0,8" Visibility="Collapsed" />
+                                    <!-- One row per part: name | 表示 | 編集 | 集中 (rows are built in code) -->
+                                    <Grid x:Name="PartVisibilityPanel">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="70" />
-                                            <ColumnDefinition Width="60" />
-                                            <ColumnDefinition Width="60" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="48" />
+                                            <ColumnDefinition Width="48" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                     </Grid>
-                                    <TextBlock Style="{StaticResource Hint}"
-                                               Text="「編集」を外すと、表示したまま点が出なくなります（胴と腕を見ながら胴だけ動かす、など）。表示と編集の設定は印刷には影響しません。" />
+                                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" LineHeight="17">
+                                        表示：線を出す　編集：点を出して動かせるようにする<LineBreak />
+                                        集中：そのパーツだけ編集し、ほかは薄く表示してロック<LineBreak />
+                                        どれも印刷には影響しません。
+                                    </TextBlock>
                                 </StackPanel>
                             </Expander>
                         </StackPanel>
