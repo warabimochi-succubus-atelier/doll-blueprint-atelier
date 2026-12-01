@@ -52,7 +52,7 @@ public class AddDeletePointTests
         // Side view sole line: between its heel end and its first interior point
         var bp = s.Blueprint;
         var f = FootGeometry.Frame(bp)!;
-        var line = FootGeometry.ProfilePoints(bp, f).Select(p => new Vec2(p.X + s.Scene.SideShift, -p.Y)).ToList();
+        var line = FootGeometry.ProfilePoints(bp, f).Select(p => s.Scene.ToWorld(p, ViewKind.Side)).ToList();
         var at = CatmullRom.ToBeziers(line)[0].At(0.5);
         int prof = bp.FootSole.Profile.Count;
         Assert.True(s.InsertPointAt(at, 1));

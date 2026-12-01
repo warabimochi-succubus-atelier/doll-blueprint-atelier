@@ -71,7 +71,7 @@ public class FootSoleTests
         s.DragTo(h.Position + new Vec2(0, 50));
         Assert.Equal(0, s.Blueprint.FootSole.Profile[1].Lift);
         // Cannot pass its neighbor
-        s.DragTo(h.Position + new Vec2(-500, 0));
+        s.DragTo(h.Position + new Vec2(500, 0)); // toward the heel (the side view faces left)
         Assert.True(s.Blueprint.FootSole.Profile[1].U > s.Blueprint.FootSole.Profile[0].U);
     }
 
@@ -83,7 +83,7 @@ public class FootSoleTests
         var h = s.Scene.Handles.First(x => x.Kind == HandleKind.SoleOutline && x.Index == 3);
         double before = s.Blueprint.FootSole.Outline[3].S;
         s.BeginDrag(h);
-        s.DragTo(h.Position + new Vec2(0, 1000)); // far outward: clamped to the front view's width
+        s.DragTo(h.Position + new Vec2(0, -1000)); // far outward (the outer side is on top): clamped to the front view's width
         Assert.Equal(1, s.Blueprint.FootSole.Outline[3].S);
         Assert.Equal(f.OuterWidth, FootGeometry.Frame(s.Blueprint)!.OuterWidth, 9);
         s.Undo();
@@ -98,8 +98,9 @@ public class FootSoleTests
         var sole = s.Scene.Handles.Where(x => x.Kind == HandleKind.SoleOutline).ToList();
         Assert.Equal(ToeTests.SoleOutlineCount, sole.Count);
         Assert.All(sole, h => Assert.True(h.Position.Y > 0, "足裏より下に置く"));
-        Assert.Equal(s.Scene.SideShift + f.ToeZ, sole.Max(h => h.Position.X), 6);
-        Assert.Equal(s.Scene.SideShift + f.HeelZ, sole.Min(h => h.Position.X), 6);
+        // Toe toward the front view, like the side view above it
+        Assert.Equal(s.Scene.SideShift - f.ToeZ, sole.Min(h => h.Position.X), 6);
+        Assert.Equal(s.Scene.SideShift - f.HeelZ, sole.Max(h => h.Position.X), 6);
         Assert.True(s.Scene.Bounds.Bottom > sole.Max(h => h.Position.Y));
     }
 

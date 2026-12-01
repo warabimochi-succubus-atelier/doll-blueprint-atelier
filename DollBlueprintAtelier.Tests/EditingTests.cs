@@ -40,13 +40,27 @@ public class EditingTests
     }
 
     [Fact]
+    public void Side_view_faces_left_toward_the_front_view()
+    {
+        var s = NewSession();
+        // The front outline of the side view is left of the plumb line, the back outline right of it
+        var front = s.Scene.Handles.Where(x => x.ContourId == PartCatalog.Thigh.SideFront).ToList();
+        var back = s.Scene.Handles.Where(x => x.ContourId == PartCatalog.Thigh.SideBack).ToList();
+        Assert.NotEmpty(front);
+        Assert.NotEmpty(back);
+        Assert.All(front, h => Assert.True(h.Position.X < s.Scene.SideShift));
+        Assert.All(back, h => Assert.True(h.Position.X > s.Scene.SideShift));
+        Assert.Contains(s.Scene.Items.OfType<Drawing.TextItem>(), t => t.Text == "側面（左が前）");
+    }
+
+    [Fact]
     public void Side_view_point_uses_the_side_shift()
     {
         var s = NewSession();
         var h = s.Scene.Handles.First(x => x.ContourId == PartCatalog.Thigh.SideFront && x.Index == 1);
         double before = s.Blueprint.Contours[PartCatalog.Thigh.SideFront].Points[1].Offset;
         s.BeginDrag(h);
-        s.DragTo(h.Position + new Vec2(1.5, 0));
+        s.DragTo(h.Position + new Vec2(-1.5, 0)); // the side view faces left: forward is to the left
         Assert.Equal(before + 1.5, s.Blueprint.Contours[PartCatalog.Thigh.SideFront].Points[1].Offset, 6);
     }
 
