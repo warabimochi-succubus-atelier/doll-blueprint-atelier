@@ -524,7 +524,36 @@ public sealed class BlueprintCanvas : FrameworkElement
             DeleteSelected();
             e.Handled = true;
         }
+        else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && _session is not null && !_dragging &&
+                 _session.Fitting is null && _session.Selection.Count > 0)
+        {
+            // Arrow keys move the selection: 1 mm, Ctrl 0.1 mm. The canvas only gets keys while it has
+            // focus, so text boxes keep their arrow keys. World y points down, like the screen.
+            double step = (Keyboard.Modifiers & ModifierKeys.Control) != 0 ? EditorSession.NudgeSmallMm : EditorSession.NudgeMm;
+            var delta = e.Key switch
+            {
+                Key.Left => new Vec2(-step, 0),
+                Key.Right => new Vec2(step, 0),
+                Key.Up => new Vec2(0, -step),
+                _ => new Vec2(0, step),
+            };
+            _nudged |= _session.NudgeSelected(delta, continuing: e.IsRepeat);
+            e.Handled = true;
+        }
     }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        // Save once the arrow key is let go, not on every repeat
+        if (_nudged && e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+        {
+            _nudged = false;
+            DragCompleted?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private bool _nudged;
 
     /// <summary>
     /// Wheel (a touchpad's two-finger swipe) pans; Shift+wheel pans sideways; Ctrl+wheel (a touchpad pinch, which

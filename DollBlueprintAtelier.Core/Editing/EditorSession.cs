@@ -174,6 +174,28 @@ public sealed class EditorSession
         _group = null;
     }
 
+    /// <summary>Arrow-key step (mm): plain, and with Ctrl.</summary>
+    public const double NudgeMm = 1, NudgeSmallMm = 0.1;
+
+    /// <summary>
+    /// Moves the selected items by <paramref name="delta"/> (world mm; y points down, so "up on screen" is −y), as if
+    /// they had been dragged that far: the same limits apply (reference lines keep <see cref="MinGapMm"/>, points stay
+    /// in order). Each call is one undo step unless <paramref name="continuing"/> (a held key's repeats join the
+    /// first press). Returns false when nothing is selected or a drag is in progress.
+    /// </summary>
+    public bool NudgeSelected(Vec2 delta, bool continuing = false)
+    {
+        if (_dragging is not null || _selection.Count == 0) return false;
+        if (!continuing || !CanUndo) PushUndo();
+        // Like a group drag: the points in front (in the direction of the move) go first
+        foreach (var h in _selection.OrderByDescending(h => h.Position.X * delta.X + h.Position.Y * delta.Y).ToList())
+            Apply(h, h.Position + delta);
+        Rebuild();
+        RefreshSelection();
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
     /// <summary>
     /// Adds an outline point where <paramref name="world"/> is on an editable curve (SPEC 5, D18): a contour, the side
     /// view's sole line, the sole outline or the hand outline, between the two points around it. The new point is
