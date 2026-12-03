@@ -559,8 +559,44 @@ public partial class MainWindow : Window
         Canvas.Focus();
     }
 
-    /// <summary>The whole design fills the canvas; only the zoom changes (the view keeps how it is turned and mirrored).</summary>
-    private void FitView() => Canvas.FitToView();
+    /// <summary>
+    /// Zooms to the parts being edited (shown with 編集 checked) together; to the whole design when none or all of them
+    /// are. Only the zoom changes: the view keeps how it is turned and mirrored.
+    /// </summary>
+    private void FitView()
+    {
+        var editing = PartCatalog.All.Where(p => !_session.HiddenParts.Contains(p.Id) && !_session.LockedParts.Contains(p.Id)).ToList();
+        Canvas.FitTo(_session.Scene.PartsBounds(_session.Blueprint, editing));
+    }
+
+    private void Labels_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = LabelsButton.ContextMenu!;
+        menu.PlacementTarget = LabelsButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void LabelItem_Click(object sender, RoutedEventArgs e) => ApplyLabels();
+
+    private void AllLabelsOn_Click(object sender, RoutedEventArgs e) => SetAllLabels(true);
+    private void AllLabelsOff_Click(object sender, RoutedEventArgs e) => SetAllLabels(false);
+
+    private void SetAllLabels(bool visible)
+    {
+        BodyLabelsItem.IsChecked = ArmLabelsItem.IsChecked = ViewLabelsItem.IsChecked = visible;
+        ApplyLabels();
+    }
+
+    /// <summary>The labels menu's checks onto the editor; the button reads 一部 / なし when some or all are hidden.</summary>
+    private void ApplyLabels()
+    {
+        _session.SetLabelsVisible(LabelKind.BodyLine, BodyLabelsItem.IsChecked);
+        _session.SetLabelsVisible(LabelKind.ArmLine, ArmLabelsItem.IsChecked);
+        _session.SetLabelsVisible(LabelKind.ViewName, ViewLabelsItem.IsChecked);
+        int on = new[] { BodyLabelsItem, ArmLabelsItem, ViewLabelsItem }.Count(i => i.IsChecked);
+        LabelsButton.Content = on switch { 3 => "📏 基準線・名前 ▾", 0 => "📏 基準線・名前：なし ▾", _ => "📏 基準線・名前：一部 ▾" };
+    }
 
     private void RotateLeft_Click(object sender, RoutedEventArgs e) => RotateView(false);
     private void RotateRight_Click(object sender, RoutedEventArgs e) => RotateView(true);
@@ -608,7 +644,7 @@ public partial class MainWindow : Window
     {
         _session.FocusPart(part.Id);
         SyncPartBoxes();
-        Canvas.FitTo(_session.Scene.PartBounds(_session.Blueprint, part));
+        FitView(); // only this part is editable now: zooms to it
         StatusText.Text = $"{part.Name}だけを編集できるようにしました（ほかのパーツは薄く表示してロック）。「全体」の「集中」ですべて編集できるように戻せます。";
         Canvas.Focus();
     }
@@ -618,7 +654,7 @@ public partial class MainWindow : Window
     {
         _session.FocusAll();
         SyncPartBoxes();
-        Canvas.FitToView();
+        FitView(); // every part editable: the whole design
         StatusText.Text = "すべてのパーツを表示して編集できるようにしました。";
         Canvas.Focus();
     }

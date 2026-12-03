@@ -32,7 +32,7 @@ public sealed class EditorSession
     public EditorSession(Blueprint blueprint)
     {
         Blueprint = blueprint;
-        Scene = EditorScene.Build(blueprint, _hiddenParts, _lockedParts);
+        Scene = EditorScene.Build(blueprint, _hiddenParts, _lockedParts, _hiddenLabels);
     }
 
     public Blueprint Blueprint { get; private set; }
@@ -1023,7 +1023,7 @@ public sealed class EditorSession
         }
     }
 
-    public void Rebuild() => Scene = EditorScene.Build(Blueprint, _hiddenParts, _lockedParts);
+    public void Rebuild() => Scene = EditorScene.Build(Blueprint, _hiddenParts, _lockedParts, _hiddenLabels);
 
     private readonly HashSet<string> _hiddenParts = new();
     private readonly HashSet<string> _lockedParts = new();
@@ -1072,6 +1072,23 @@ public sealed class EditorSession
     public void SetPartVisible(string partId, bool visible)
     {
         if (visible) _hiddenParts.Remove(partId); else _hiddenParts.Add(partId);
+        Rebuild();
+        RefreshSelection();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private readonly HashSet<LabelKind> _hiddenLabels = new();
+
+    /// <summary>Groups of guides left out of the editor (display only: not saved, not affecting printing).</summary>
+    public IReadOnlySet<LabelKind> HiddenLabels => _hiddenLabels;
+
+    /// <summary>
+    /// Shows or hides a group of guides (SPEC 5): a reference line goes with its label and its grab handle, so a
+    /// hidden line cannot be grabbed.
+    /// </summary>
+    public void SetLabelsVisible(LabelKind kind, bool visible)
+    {
+        if (!(visible ? _hiddenLabels.Remove(kind) : _hiddenLabels.Add(kind))) return;
         Rebuild();
         RefreshSelection();
         Changed?.Invoke(this, EventArgs.Empty);

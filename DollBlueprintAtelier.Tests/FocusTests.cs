@@ -74,6 +74,63 @@ public class FocusTests
     }
 
     [Fact]
+    public void Fitting_takes_in_the_parts_being_edited_together()
+    {
+        var s = NewSession();
+        var scene = s.Scene;
+        // None or all: the whole design
+        Assert.Equal(scene.Bounds, scene.PartsBounds(s.Blueprint, Array.Empty<PartDefinition>()));
+        Assert.Equal(scene.Bounds, scene.PartsBounds(s.Blueprint, PartCatalog.All.ToList()));
+        // One part: just that part
+        Assert.Equal(scene.PartBounds(s.Blueprint, PartCatalog.Foot), scene.PartsBounds(s.Blueprint, new[] { PartCatalog.Foot }));
+        // Foot and shin: both inside
+        var both = scene.PartsBounds(s.Blueprint, new[] { PartCatalog.Foot, PartCatalog.Shin });
+        foreach (var p in new[] { PartCatalog.Foot, PartCatalog.Shin })
+        {
+            var r = scene.PartBounds(s.Blueprint, p);
+            const double e = 1e-9;
+            Assert.True(both.X <= r.X + e && both.Y <= r.Y + e && both.Right >= r.Right - e && both.Bottom >= r.Bottom - e);
+        }
+        Assert.True(both.Height < scene.Bounds.Height / 2);
+    }
+
+    [Fact]
+    public void Hiding_a_group_of_guides_takes_the_lines_with_their_labels_and_handles()
+    {
+        var s = NewSession();
+        IEnumerable<string> Texts() => s.Scene.Items.OfType<TextItem>().Select(t => t.Text);
+        int Lines() => s.Scene.Items.OfType<PathItem>().Count();
+        bool Grabbable(Func<Models.LandmarkId, bool> which) =>
+            s.Scene.Handles.Any(h => h.Kind == HandleKind.Landmark && which(h.Landmark));
+        int lines = Lines();
+
+        // The body's reference lines (ウエスト…): line, label and handle go together; the arm's stay
+        s.SetLabelsVisible(LabelKind.BodyLine, false);
+        Assert.DoesNotContain(Texts(), t => t.StartsWith("ウエスト"));
+        Assert.Contains(Texts(), t => t.StartsWith("肘"));
+        Assert.False(Grabbable(id => !Models.Names.IsArmOnly(id)));
+        Assert.True(Grabbable(Models.Names.IsArmOnly));
+        Assert.True(Lines() < lines);
+
+        // The arm's own lines (肘, 手首, 指先)
+        s.SetLabelsVisible(LabelKind.ArmLine, false);
+        Assert.DoesNotContain(Texts(), t => t.StartsWith("肘"));
+        Assert.False(Grabbable(Models.Names.IsArmOnly));
+
+        // The views' names
+        Assert.Contains("正面", Texts());
+        Assert.Contains("足裏", Texts());
+        s.SetLabelsVisible(LabelKind.ViewName, false);
+        Assert.DoesNotContain("正面", Texts());
+        Assert.DoesNotContain("足裏", Texts());
+
+        // All back
+        foreach (var k in Enum.GetValues<LabelKind>()) s.SetLabelsVisible(k, true);
+        Assert.Equal(lines, Lines());
+        Assert.Contains(Texts(), t => t.StartsWith("ウエスト"));
+    }
+
+    [Fact]
     public void The_sole_view_alone_can_be_zoomed_to()
     {
         var s = NewSession();

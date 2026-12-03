@@ -7,6 +7,13 @@ using DollBlueprintAtelier.Underlays;
 
 namespace DollBlueprintAtelier.Editing;
 
+/// <summary>
+/// Groups of guides the editor can hide (display only): the body's reference lines with their names and heights (頭頂,
+/// ウエスト…), the arm's own lines (肘, 手首, 指先), and the names of the views (正面, 側面, 足裏, 内側 / 外側). A hidden
+/// reference line goes with its label and its grab handle.
+/// </summary>
+public enum LabelKind { BodyLine, ArmLine, ViewName }
+
 /// <summary>How many handles the editor shows (SPEC 5): only the ones near the cursor and selected, or all of them.</summary>
 public enum HandleDisplay { Nearest, All }
 
@@ -36,6 +43,10 @@ public sealed class EditorScene
 {
     public List<UnderlayView> Underlays { get; } = new();
     public List<DrawItem> Items { get; } = new();
+
+    private IReadOnlySet<LabelKind> _hiddenLabels = new HashSet<LabelKind>();
+
+    private bool Shows(LabelKind kind) => !_hiddenLabels.Contains(kind);
     public List<Handle> Handles { get; } = new();
     public double SideShift { get; }
     private IReadOnlySet<string> _hidden = new HashSet<string>();
@@ -71,11 +82,13 @@ public sealed class EditorScene
 
     public static double SideShiftFor(Blueprint bp) => Math.Round(bp.Params.TotalHeight * 0.3);
 
-    public static EditorScene Build(Blueprint bp) => Build(bp, new HashSet<string>(), new HashSet<string>());
+    public static EditorScene Build(Blueprint bp) => Build(bp, new HashSet<string>(), new HashSet<string>(), new HashSet<LabelKind>());
 
     /// <param name="hiddenParts">Ids of parts not shown (e.g. the arms, which cover the torso in the side view).</param>
     /// <param name="lockedParts">Ids of parts shown faintly without handles, so they cannot be grabbed (SPEC 5, D12).</param>
-    public static EditorScene Build(Blueprint bp, IReadOnlySet<string> hiddenParts, IReadOnlySet<string> lockedParts)
+    /// <param name="hiddenLabels">Groups of guides left out (display only, SPEC 5).</param>
+    public static EditorScene Build(Blueprint bp, IReadOnlySet<string> hiddenParts, IReadOnlySet<string> lockedParts,
+        IReadOnlySet<LabelKind> hiddenLabels)
     {
         double h = bp.Params.TotalHeight;
         double shift = SideShiftFor(bp);
@@ -86,6 +99,7 @@ public sealed class EditorScene
         scene.LinesRight = right;
         scene._hidden = hiddenParts;
         scene._locked = lockedParts;
+        scene._hiddenLabels = hiddenLabels;
         scene.Populate(bp, left, right);
         return scene;
     }
@@ -127,8 +141,11 @@ public sealed class EditorScene
         // Center line of the body (front) and plumb line (side)
         Items.Add(new PathItem(PathData.Line(0, top, 0, 5), axis));
         Items.Add(new PathItem(PathData.Line(SideShift, top, SideShift, 5), axis));
-        Items.Add(new TextItem(new Vec2(0, top - 4), "正面", 14, TextAnchor.Middle, Bold: true));
-        Items.Add(new TextItem(new Vec2(SideShift, top - 4), "側面（左が前）", 14, TextAnchor.Middle, Bold: true));
+        if (Shows(LabelKind.ViewName))
+        {
+            Items.Add(new TextItem(new Vec2(0, top - 4), "正面", 14, TextAnchor.Middle, Bold: true));
+            Items.Add(new TextItem(new Vec2(SideShift, top - 4), "側面（左が前）", 14, TextAnchor.Middle, Bold: true));
+        }
 
         // Reference lines across both views. The body's are labeled and grabbed on the left; the arm's own lines
         // (elbow, wrist, fingertips) in another color on the right, so an elbow near the waist does not hide it.
@@ -139,11 +156,13 @@ public sealed class EditorScene
             double y = -bp.Y(id);
             if (Names.IsArmOnly(id))
             {
+                if (!Shows(LabelKind.ArmLine)) continue;
                 Items.Add(new PathItem(PathData.Line(left, y, right, y), armGuide));
                 Items.Add(new TextItem(new Vec2(right + 12, y + 4), $"{Names.Japanese(id)} {F(bp.Y(id))}", 12, TextAnchor.Start, ArmLineColor));
                 Handles.Add(new Handle(HandleKind.Landmark, new Vec2(right, y), Landmark: id));
                 continue;
             }
+            if (!Shows(LabelKind.BodyLine)) continue;
             Items.Add(new PathItem(PathData.Line(left, y, right, y), guide));
             Items.Add(new TextItem(new Vec2(left - 2, y), $"{Names.Japanese(id)} {F(bp.Y(id))}", 12, TextAnchor.End, Rgb.Gray(70)));
             if (id != LandmarkId.Sole)
@@ -288,6 +307,18 @@ public sealed class EditorScene
         return Padded(FootGeometry.OutlinePoints(bp, f).Select(SoleToWorld).ToList());
     }
 
+    /// <summary>
+    /// What 画面に合わせる zooms to: the parts being edited together (<see cref="PartBounds"/> of each, combined), or
+    /// <see cref="Bounds"/> (the whole design with its labels) when none or all of them are.
+    /// </summary>
+    public RectMm PartsBounds(Blueprint bp, IReadOnlyCollection<PartDefinition> parts)
+    {
+        if (parts.Count == 0 || parts.Count == PartCatalog.All.Count) return Bounds;
+        var rects = parts.Select(p => PartBounds(bp, p)).ToList();
+        double x0 = rects.Min(r => r.X), y0 = rects.Min(r => r.Y), x1 = rects.Max(r => r.Right), y1 = rects.Max(r => r.Bottom);
+        return new RectMm(x0, y0, x1 - x0, y1 - y0);
+    }
+
     private RectMm Padded(List<Vec2> pts)
     {
         if (pts.Count == 0) return Bounds;
@@ -357,9 +388,12 @@ public sealed class EditorScene
             Editable(PartCatalog.Foot) ? new StrokeStyle(2, ContourColor) : new StrokeStyle(1.5, LockedColor)));
         var axis = new StrokeStyle(1, Rgb.Gray(170), new[] { 10.0, 3.0, 2.0, 3.0 });
         Items.Add(new PathItem(PathData.Line(Map(new Vec2(f.HeelZ - 5, 0)), Map(new Vec2(f.ToeZ + 5, 0))), axis));
-        Items.Add(new TextItem(Map(new Vec2(f.HeelZ - 7, 0)) + new Vec2(0, 4), "足裏", 12, TextAnchor.Start, Rgb.Gray(70), Bold: true));
-        Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, -f.InnerWidth)), "内側", 11, TextAnchor.End, Rgb.Gray(90)));
-        Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, f.OuterWidth)), "外側", 11, TextAnchor.End, Rgb.Gray(90)));
+        if (Shows(LabelKind.ViewName))
+        {
+            Items.Add(new TextItem(Map(new Vec2(f.HeelZ - 7, 0)) + new Vec2(0, 4), "足裏", 12, TextAnchor.Start, Rgb.Gray(70), Bold: true));
+            Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, -f.InnerWidth)), "内側", 11, TextAnchor.End, Rgb.Gray(90)));
+            Items.Add(new TextItem(Map(new Vec2(f.ToeZ + 3, f.OuterWidth)), "外側", 11, TextAnchor.End, Rgb.Gray(90)));
+        }
 
         if (!Editable(PartCatalog.Foot)) return;
         var pts = FootGeometry.OutlinePoints(bp, f);
