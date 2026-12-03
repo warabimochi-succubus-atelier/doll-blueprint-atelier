@@ -27,6 +27,8 @@ public sealed class BlueprintCanvas : FrameworkElement
     private EditorSession? _session;
     private double _scale = 2; // px per mm
     private Vector _offset;    // screen position of world (0, 0)
+    private int _rotation;     // degrees clockwise on screen: 0, 90, 180 or 270
+    private bool _mirror;      // left and right swapped on screen
     private Point? _panStart;
     private Vector _panOffsetStart;
     private bool _dragging;
@@ -75,34 +77,96 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     private void OnChanged(object? sender, EventArgs e) => InvalidateVisual();
 
-    /// <summary>Zooms so <paramref name="b"/> (world mm) fills the canvas, e.g. a focused part (D19).</summary>
-    public void FitTo(DollBlueprintAtelier.Geometry.RectMm b)
+    /// <summary>
+    /// Zooms so <paramref name="b"/> fills the canvas turned by <paramref name="rotation"/> degrees clockwise (0, 90,
+    /// 180 or 270): e.g. the palm (fingers hanging down) turned 180 or the sole (toes to the left) turned 90 to edit
+    /// them fingers up. Left / right mirroring (<see cref="Mirror"/>) is kept.
+    /// </summary>
+    public void FitTo(DollBlueprintAtelier.Geometry.RectMm b, int rotation)
     {
-        if (ActualWidth <= 0 || ActualHeight <= 0 || b.Width <= 0 || b.Height <= 0) return;
-        _scale = Math.Clamp(Math.Min(ActualWidth / b.Width, ActualHeight / b.Height) * 0.95, 0.2, 60);
-        _offset = new Vector(
-            ActualWidth / 2 - (b.X + b.Width / 2) * _scale,
-            ActualHeight / 2 - (b.Y + b.Height / 2) * _scale);
-        InvalidateVisual();
-    }
-
-    public void FitToView()
-    {
-        if (_session is null || ActualWidth <= 0 || ActualHeight <= 0)
+        _rotation = ((rotation % 360) + 360) % 360 / 90 * 90;
+        if (ActualWidth <= 0 || ActualHeight <= 0 || b.Width <= 0 || b.Height <= 0)
         {
             InvalidateVisual();
             return;
         }
-        var b = _session.Scene.Bounds;
-        _scale = Math.Min(ActualWidth / b.Width, ActualHeight / b.Height) * 0.95;
-        _offset = new Vector(
-            ActualWidth / 2 - (b.X + b.Width / 2) * _scale,
-            ActualHeight / 2 - (b.Y + b.Height / 2) * _scale);
+        bool sideways = _rotation is 90 or 270;
+        double w = sideways ? b.Height : b.Width, h = sideways ? b.Width : b.Height;
+        _scale = Math.Clamp(Math.Min(ActualWidth / w, ActualHeight / h) * 0.95, 0.2, 60);
+        var c = Linear().Transform(new Point(b.X + b.Width / 2, b.Y + b.Height / 2));
+        _offset = new Vector(ActualWidth / 2 - c.X, ActualHeight / 2 - c.Y);
         InvalidateVisual();
     }
 
-    private Point ToScreen(Vec2 p) => new(p.X * _scale + _offset.X, p.Y * _scale + _offset.Y);
-    private Vec2 ToWorld(Point p) => new((p.X - _offset.X) / _scale, (p.Y - _offset.Y) / _scale);
+    /// <summary>Zooms so <paramref name="b"/> (world mm) fills the canvas, upright, e.g. a focused part (D19).</summary>
+    public void FitTo(DollBlueprintAtelier.Geometry.RectMm b) => FitTo(b, 0);
+
+    /// <summary>Shows the whole design, upright.</summary>
+    public void FitToView()
+    {
+        if (_session is null)
+        {
+            _rotation = 0;
+            InvalidateVisual();
+            return;
+        }
+        FitTo(_session.Scene.Bounds, 0);
+    }
+
+    /// <summary>
+    /// Shows the design mirrored left to right, to judge its balance with fresh eyes, as with a drawing held up to a
+    /// mirror. Only the screen is mirrored: the design, its printout and the text stay as they are.
+    /// </summary>
+    public bool Mirror
+    {
+        get => _mirror;
+        set
+        {
+            if (_mirror == value) return;
+            // Keep what is at the middle of the canvas in place
+            var center = new Point(ActualWidth / 2, ActualHeight / 2);
+            var world = ToWorld(center);
+            _mirror = value;
+            var c = Linear().Transform(new Point(world.X, world.Y));
+            _offset = new Vector(center.X - c.X, center.Y - c.Y);
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>World mm → screen px without the pan: zoom, turn, then mirror on screen.</summary>
+    private Matrix Linear()
+    {
+        var m = Matrix.Identity;
+        m.Rotate(_rotation);
+        if (_mirror) m.Scale(-1, 1);
+        m.Scale(_scale, _scale);
+        return m;
+    }
+
+    private Matrix WorldToScreen()
+    {
+        var m = Linear();
+        m.Translate(_offset.X, _offset.Y);
+        return m;
+    }
+
+    private Point ToScreen(Vec2 p) => WorldToScreen().Transform(new Point(p.X, p.Y));
+
+    private Vec2 ToWorld(Point p)
+    {
+        var m = WorldToScreen();
+        m.Invert();
+        var w = m.Transform(p);
+        return new Vec2(w.X, w.Y);
+    }
+
+    /// <summary>Unit vector on screen along world +x (the direction the reference lines run).</summary>
+    private Vector ScreenX()
+    {
+        var v = Linear().Transform(new Vector(1, 0));
+        v.Normalize();
+        return v;
+    }
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -132,18 +196,22 @@ public sealed class BlueprintCanvas : FrameworkElement
                         new Pen(new SolidColorBrush(Color.FromRgb(30, 70, 160)), 1.2), p, SmallHandleRadiusPx, SmallHandleRadiusPx);
                     break;
                 case HandleKind.Landmark:
+                {
+                    // Points back along the line at its start, so it does not cover the label before it
+                    var along = ScreenX();
+                    var across = new Vector(-along.Y, along.X);
                     var tri = new StreamGeometry();
                     using (var g = tri.Open())
                     {
-                        g.BeginFigure(new Point(p.X, p.Y), true, true);
-                        // Points left at the line's start, so it does not cover the label to its left
-                        g.LineTo(new Point(p.X + 9, p.Y - 5), true, false);
-                        g.LineTo(new Point(p.X + 9, p.Y + 5), true, false);
+                        g.BeginFigure(p, true, true);
+                        g.LineTo(p + along * 9 - across * 5, true, false);
+                        g.LineTo(p + along * 9 + across * 5, true, false);
                     }
                     dc.DrawGeometry(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.Gray, null, tri);
                     if (selected || hover)
-                        dc.DrawLine(new Pen(selected ? Brushes.OrangeRed : Brushes.SkyBlue, 1.5), p, new Point(ActualWidth, p.Y));
+                        dc.DrawLine(new Pen(selected ? Brushes.OrangeRed : Brushes.SkyBlue, 1.5), p, p + along * (ActualWidth + ActualHeight));
                     break;
+                }
                 case HandleKind.JointCenter:
                     dc.DrawRectangle(selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : Brushes.White,
                         new Pen(new SolidColorBrush(Color.FromRgb(190, 110, 40)), 1.2), new Rect(p.X - 3.5, p.Y - 3.5, 7, 7));
@@ -152,17 +220,19 @@ public sealed class BlueprintCanvas : FrameworkElement
                 {
                     // A dot with a small ↔ across it: dragged sideways, it sets the joint's diameter
                     var fill = selected ? Brushes.OrangeRed : hover ? Brushes.SkyBlue : new SolidColorBrush(Color.FromRgb(190, 110, 40));
+                    var along = ScreenX();
+                    var across = new Vector(-along.Y, along.X);
                     var arrows = new StreamGeometry();
                     using (var g = arrows.Open())
                     {
                         foreach (int s in new[] { -1, 1 })
                         {
-                            g.BeginFigure(new Point(p.X + s * 10, p.Y), true, true);
-                            g.LineTo(new Point(p.X + s * 6.5, p.Y - 3), true, false);
-                            g.LineTo(new Point(p.X + s * 6.5, p.Y + 3), true, false);
+                            g.BeginFigure(p + along * (s * 10), true, true);
+                            g.LineTo(p + along * (s * 6.5) - across * 3, true, false);
+                            g.LineTo(p + along * (s * 6.5) + across * 3, true, false);
                         }
                     }
-                    dc.DrawLine(new Pen(fill, 1), new Point(p.X - 7, p.Y), new Point(p.X + 7, p.Y));
+                    dc.DrawLine(new Pen(fill, 1), p - along * 7, p + along * 7);
                     dc.DrawGeometry(fill, null, arrows);
                     dc.DrawEllipse(fill, new Pen(Brushes.White, 1), p, 3.5, 3.5);
                     break;
@@ -200,6 +270,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
 
         DrawFitPrompt(dc);
+        DrawViewBadge(dc);
 
         // Scale bar so the zoom level is readable
         double barMm = _scale > 4 ? 10 : _scale > 1.2 ? 50 : 100;
@@ -230,16 +301,15 @@ public sealed class BlueprintCanvas : FrameworkElement
         {
             return; // a broken image must not stop the editor from drawing
         }
-        var tl = ToScreen(new Vec2(v.WorldRect.X, v.WorldRect.Y));
-        var br = ToScreen(new Vec2(v.WorldRect.Right, v.WorldRect.Bottom));
-        var rect = new Rect(tl, br);
-        var c1 = ToScreen(new Vec2(v.Clip.X, v.Clip.Y));
-        var c2 = ToScreen(new Vec2(v.Clip.Right, v.Clip.Bottom));
-        dc.PushClip(new RectangleGeometry(Rect.Intersect(new Rect(c1, c2), new Rect(0, 0, ActualWidth, ActualHeight)) is { IsEmpty: false } clip ? clip : new Rect()));
+        // Drawn in world mm through the view's matrix, so it turns and mirrors with the outlines
+        var rect = new Rect(v.WorldRect.X, v.WorldRect.Y, v.WorldRect.Width, v.WorldRect.Height);
+        dc.PushTransform(new MatrixTransform(WorldToScreen()));
+        dc.PushClip(new RectangleGeometry(new Rect(v.Clip.X, v.Clip.Y, Math.Max(0, v.Clip.Width), Math.Max(0, v.Clip.Height))));
         dc.PushOpacity(v.Opacity);
         if (v.FlipX) dc.PushTransform(new ScaleTransform(-1, 1, rect.X + rect.Width / 2, 0));
         dc.DrawImage(bmp, rect);
         if (v.FlipX) dc.Pop();
+        dc.Pop();
         dc.Pop();
         dc.Pop();
     }
@@ -271,24 +341,34 @@ public sealed class BlueprintCanvas : FrameworkElement
         dc.DrawText(ft, new Point(18, 14));
     }
 
+    /// <summary>Top right: says the view is mirrored or turned, so it is not taken for the normal one.</summary>
+    private void DrawViewBadge(DrawingContext dc)
+    {
+        var parts = new List<string>();
+        if (_rotation != 0) parts.Add(_rotation == 180 ? "半回転" : _rotation == 90 ? "右に 90° 回転" : "左に 90° 回転");
+        if (_mirror) parts.Add("左右反転");
+        if (parts.Count == 0) return;
+        var ft = new FormattedText("表示：" + string.Join("・", parts), CultureInfo.GetCultureInfo("ja-JP"),
+            FlowDirection.LeftToRight, new Typeface("Yu Gothic UI"), 13, Brushes.White, 1.0);
+        var box = new Rect(ActualWidth - ft.Width - 26, 10, ft.Width + 16, ft.Height + 8);
+        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(215, 30, 58, 95)), null, box, 4, 4);
+        dc.DrawText(ft, new Point(box.X + 8, box.Y + 4));
+    }
+
     /// <summary>Light 10 mm grid in world space (only when zoomed in enough to be useful).</summary>
     private void DrawMmGrid(DrawingContext dc)
     {
         if (_scale * 10 < 6) return;
         var pen = new Pen(new SolidColorBrush(Color.FromRgb(238, 238, 238)), 1);
         pen.Freeze();
-        var tl = ToWorld(new Point(0, 0));
-        var br = ToWorld(new Point(ActualWidth, ActualHeight));
-        for (double x = Math.Floor(tl.X / 10) * 10; x <= br.X; x += 10)
-        {
-            double sx = ToScreen(new Vec2(x, 0)).X;
-            dc.DrawLine(pen, new Point(sx, 0), new Point(sx, ActualHeight));
-        }
-        for (double y = Math.Floor(tl.Y / 10) * 10; y <= br.Y; y += 10)
-        {
-            double sy = ToScreen(new Vec2(0, y)).Y;
-            dc.DrawLine(pen, new Point(0, sy), new Point(ActualWidth, sy));
-        }
+        // The canvas's corners in world mm (the view may be turned or mirrored, always by quarter turns)
+        var a = ToWorld(new Point(0, 0));
+        var b = ToWorld(new Point(ActualWidth, ActualHeight));
+        double x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X), y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y);
+        for (double x = Math.Floor(x0 / 10) * 10; x <= x1; x += 10)
+            dc.DrawLine(pen, ToScreen(new Vec2(x, y0)), ToScreen(new Vec2(x, y1)));
+        for (double y = Math.Floor(y0 / 10) * 10; y <= y1; y += 10)
+            dc.DrawLine(pen, ToScreen(new Vec2(x0, y)), ToScreen(new Vec2(x1, y)));
     }
 
     private void DrawItem(DrawingContext dc, Core.DrawItem item)
@@ -332,10 +412,20 @@ public sealed class BlueprintCanvas : FrameworkElement
                 break;
             }
             case Core.TextItem t:
+            {
+                // Text is never turned or mirrored, so it stays readable; when the view runs right to left it is
+                // aligned the other way, so it still sits on the same side of what it labels
+                bool reversed = ScreenX().X < -0.5;
                 DrawText(dc, t.Text, ToScreen(t.Position), t.SizeMm, Brush(t.Color),
-                    t.Anchor switch { Core.TextAnchor.Middle => TextAlignment.Center, Core.TextAnchor.End => TextAlignment.Right, _ => TextAlignment.Left },
+                    t.Anchor switch
+                    {
+                        Core.TextAnchor.Middle => TextAlignment.Center,
+                        Core.TextAnchor.End => reversed ? TextAlignment.Left : TextAlignment.Right,
+                        _ => reversed ? TextAlignment.Right : TextAlignment.Left,
+                    },
                     t.Bold);
                 break;
+            }
         }
     }
 
@@ -474,7 +564,9 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (!Same(hover, _hover))
         {
             _hover = hover;
-            Cursor = hover is null ? Cursors.Arrow : hover.Kind == HandleKind.Landmark ? Cursors.SizeNS : Cursors.Hand;
+            Cursor = hover is null ? Cursors.Arrow
+                : hover.Kind == HandleKind.Landmark ? (Math.Abs(ScreenX().X) > 0.5 ? Cursors.SizeNS : Cursors.SizeWE)
+                : Cursors.Hand;
             InvalidateVisual();
         }
     }
@@ -523,6 +615,7 @@ public sealed class BlueprintCanvas : FrameworkElement
                 {
                     var a = ToWorld(b0);
                     var c = ToWorld(_boxEnd);
+                    // Still an upright box in world mm: the view only turns by quarter turns
                     _session.SelectInRect(new DollBlueprintAtelier.Geometry.RectMm(Math.Min(a.X, c.X), Math.Min(a.Y, c.Y), Math.Abs(c.X - a.X), Math.Abs(c.Y - a.Y)), _boxAdd);
                 }
             }
@@ -606,15 +699,21 @@ public sealed class BlueprintCanvas : FrameworkElement
                  _session.Fitting is null && _session.Selection.Count > 0)
         {
             // Arrow keys move the selection: 1 mm, Ctrl 0.1 mm. The canvas only gets keys while it has
-            // focus, so text boxes keep their arrow keys. World y points down, like the screen.
+            // focus, so text boxes keep their arrow keys. They move it the way the arrow points on screen, also
+            // when the view is turned or mirrored.
             double step = (Keyboard.Modifiers & ModifierKeys.Control) != 0 ? EditorSession.NudgeSmallMm : EditorSession.NudgeMm;
-            var delta = e.Key switch
+            var screen = e.Key switch
             {
-                Key.Left => new Vec2(-step, 0),
-                Key.Right => new Vec2(step, 0),
-                Key.Up => new Vec2(0, -step),
-                _ => new Vec2(0, step),
+                Key.Left => new Vector(-1, 0),
+                Key.Right => new Vector(1, 0),
+                Key.Up => new Vector(0, -1),
+                _ => new Vector(0, 1),
             };
+            var inverse = Linear();
+            inverse.Invert();
+            var w = inverse.Transform(screen);
+            w.Normalize();
+            var delta = new Vec2(Math.Round(w.X) * step, Math.Round(w.Y) * step);
             _nudged |= _session.NudgeSelected(delta, continuing: e.IsRepeat);
             e.Handled = true;
         }
@@ -646,7 +745,8 @@ public sealed class BlueprintCanvas : FrameworkElement
             // Small steps follow a pinch smoothly; a mouse notch (120) zooms by about 15 %
             double factor = Math.Pow(1.15, e.Delta / 120.0);
             _scale = Math.Clamp(_scale * factor, 0.2, 60);
-            _offset = new Vector(pos.X - world.X * _scale, pos.Y - world.Y * _scale);
+            var c = Linear().Transform(new Point(world.X, world.Y));
+            _offset = new Vector(pos.X - c.X, pos.Y - c.Y);
         }
         else if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
             _offset += new Vector(e.Delta * WheelPanPixels, 0);

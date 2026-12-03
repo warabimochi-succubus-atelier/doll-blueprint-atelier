@@ -69,4 +69,16 @@ public class FocusTests
         var foot = s.Scene.PartBounds(s.Blueprint, PartCatalog.Foot);
         Assert.True(foot.Bottom > s.Scene.SoleCenterY, "the sole view below the side view is included");
     }
+
+    [Fact]
+    public void The_sole_view_alone_can_be_zoomed_to()
+    {
+        var s = NewSession();
+        var sole = s.Scene.SoleViewBounds(s.Blueprint);
+        Assert.NotNull(sole);
+        var foot = s.Scene.PartBounds(s.Blueprint, PartCatalog.Foot);
+        Assert.True(sole.Value.Y > foot.Y, "without the side view's foot above it");
+        Assert.True(sole.Value.Y < s.Scene.SoleCenterY && sole.Value.Bottom > s.Scene.SoleCenterY);
+        Assert.True(sole.Value.Width > sole.Value.Height, "the sole lies along the foot, toes to the side");
+    }
 }

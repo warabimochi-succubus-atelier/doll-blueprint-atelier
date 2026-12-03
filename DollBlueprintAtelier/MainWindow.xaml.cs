@@ -553,6 +553,38 @@ public partial class MainWindow : Window
         Canvas.Focus();
     }
 
+    /// <summary>The palm hangs fingers down in the side view: focus on the hand with the view turned half round.</summary>
+    private void PalmUp_Click(object sender, RoutedEventArgs e)
+    {
+        _session.FocusPart(PartCatalog.Hand.Id);
+        SyncPartBoxes();
+        Canvas.FitTo(_session.Scene.PartBounds(_session.Blueprint, PartCatalog.Hand), 180);
+        StatusText.Text = "手のひらを指先を上にして表示しています（画面を半回転）。「全体に戻す」か「全体を表示」で元の向きに戻ります。";
+        Canvas.Focus();
+    }
+
+    /// <summary>The sole view lies toes to the left: focus on the foot with the view turned a quarter clockwise.</summary>
+    private void SoleUp_Click(object sender, RoutedEventArgs e)
+    {
+        _session.FocusPart(PartCatalog.Foot.Id);
+        SyncPartBoxes();
+        if (_session.Scene.SoleViewBounds(_session.Blueprint) is not { } sole)
+        {
+            StatusText.Text = "足裏の図がありません。";
+            return;
+        }
+        Canvas.FitTo(sole, 90);
+        StatusText.Text = "足裏をつま先を上にして表示しています（画面を右に 90° 回転。外側が右）。「全体に戻す」か「全体を表示」で元の向きに戻ります。";
+        Canvas.Focus();
+    }
+
+    private void Mirror_Changed(object sender, RoutedEventArgs e)
+    {
+        Canvas.Mirror = MirrorBox.IsChecked == true;
+        StatusText.Text = Canvas.Mirror ? "左右反転して表示しています（画面だけ。設計や印刷はそのままです）。" : "";
+        Canvas.Focus();
+    }
+
     private void ExitFocus()
     {
         _session.ExitFocus();
