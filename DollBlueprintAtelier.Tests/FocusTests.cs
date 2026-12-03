@@ -14,7 +14,6 @@ public class FocusTests
     {
         var s = NewSession();
         s.FocusPart("head");
-        Assert.Equal("head", s.FocusedPart);
         Assert.Empty(s.HiddenParts);
         Assert.Equal(PartCatalog.All.Count - 1, s.LockedParts.Count);
         Assert.DoesNotContain("head", s.LockedParts);
@@ -43,18 +42,22 @@ public class FocusTests
     }
 
     [Fact]
-    public void Leaving_the_focus_brings_back_the_earlier_show_and_edit_settings()
+    public void Focus_is_a_one_off_change_of_the_show_and_edit_settings()
     {
         var s = NewSession();
         s.SetPartVisible("upperarm", false);
-        s.SetPartEditable("chest", false);
-        s.FocusPart("hand");
-        s.FocusPart("foot"); // switching focus keeps the settings from before the first one
-        Assert.Equal("foot", s.FocusedPart);
-        s.ExitFocus();
-        Assert.Null(s.FocusedPart);
-        Assert.Equal(new[] { "upperarm" }, s.HiddenParts);
-        Assert.Equal(new[] { "chest" }, s.LockedParts);
+        s.FocusPart("foot");
+        Assert.Empty(s.HiddenParts); // every part shown, to see the ones around it
+        Assert.Equal(PartCatalog.All.Count - 1, s.LockedParts.Count);
+        // Not a mode: a checkbox changed afterwards simply changes that setting
+        s.SetPartEditable("shin", true);
+        Assert.DoesNotContain("shin", s.LockedParts);
+        Assert.DoesNotContain("foot", s.LockedParts);
+        // The 全体 row: everything shown and editable
+        s.SetPartVisible("head", false);
+        s.FocusAll();
+        Assert.Empty(s.HiddenParts);
+        Assert.Empty(s.LockedParts);
     }
 
     [Fact]

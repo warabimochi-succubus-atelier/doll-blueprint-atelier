@@ -1039,41 +1039,28 @@ public sealed class EditorSession
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private (HashSet<string> Hidden, HashSet<string> Locked)? _beforeFocus;
-
-    /// <summary>The part being focused on (SPEC 5, D19), or null when editing the whole doll.</summary>
-    public string? FocusedPart { get; private set; }
-
     /// <summary>
-    /// Focus on one part (SPEC 5, D19): every other part is shown faint and locked, so only this part's points can be
-    /// grabbed while the parts around it stay in view. The show / edit settings from before are kept for
-    /// <see cref="ExitFocus"/>. Reference lines and joints stay editable (they belong to no part).
+    /// Focus on one part (SPEC 5, D19): every part is shown, and all but this one are locked (drawn faint), so only its
+    /// points can be grabbed while the parts around it stay in view. A one-off change of the show / edit settings, not
+    /// a mode: changing a part's checkbox afterwards just changes that setting. Reference lines and joints stay editable
+    /// (they belong to no part).
     /// </summary>
     public void FocusPart(string partId)
     {
-        _beforeFocus ??= (new HashSet<string>(_hiddenParts), new HashSet<string>(_lockedParts));
         _hiddenParts.Clear();
         _lockedParts.Clear();
         foreach (var p in PartCatalog.All)
             if (p.Id != partId) _lockedParts.Add(p.Id);
-        FocusedPart = partId;
         Rebuild();
         RefreshSelection();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Back to the whole doll with the show / edit settings from before the focus.</summary>
-    public void ExitFocus()
+    /// <summary>Every part shown and editable (the 全体 row's 集中).</summary>
+    public void FocusAll()
     {
-        if (_beforeFocus is { } before)
-        {
-            _hiddenParts.Clear();
-            _hiddenParts.UnionWith(before.Hidden);
-            _lockedParts.Clear();
-            _lockedParts.UnionWith(before.Locked);
-        }
-        _beforeFocus = null;
-        FocusedPart = null;
+        _hiddenParts.Clear();
+        _lockedParts.Clear();
         Rebuild();
         RefreshSelection();
         Changed?.Invoke(this, EventArgs.Empty);

@@ -79,8 +79,7 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     /// <summary>
     /// Zooms so <paramref name="b"/> fills the canvas turned by <paramref name="rotation"/> degrees clockwise (0, 90,
-    /// 180 or 270): e.g. the palm (fingers hanging down) turned 180 or the sole (toes to the left) turned 90 to edit
-    /// them fingers up. Left / right mirroring (<see cref="Mirror"/>) is kept.
+    /// 180 or 270). Left / right mirroring (<see cref="Mirror"/>) is kept.
     /// </summary>
     public void FitTo(DollBlueprintAtelier.Geometry.RectMm b, int rotation)
     {
@@ -98,19 +97,39 @@ public sealed class BlueprintCanvas : FrameworkElement
         InvalidateVisual();
     }
 
-    /// <summary>Zooms so <paramref name="b"/> (world mm) fills the canvas, upright, e.g. a focused part (D19).</summary>
-    public void FitTo(DollBlueprintAtelier.Geometry.RectMm b) => FitTo(b, 0);
+    /// <summary>
+    /// Zooms so <paramref name="b"/> (world mm) fills the canvas, e.g. a focused part (D19). Only the zoom changes: the
+    /// view keeps how it is turned and mirrored.
+    /// </summary>
+    public void FitTo(DollBlueprintAtelier.Geometry.RectMm b) => FitTo(b, _rotation);
 
-    /// <summary>Shows the whole design, upright.</summary>
+    /// <summary>Shows the whole design, keeping how the view is turned and mirrored.</summary>
     public void FitToView()
     {
         if (_session is null)
         {
-            _rotation = 0;
             InvalidateVisual();
             return;
         }
-        FitTo(_session.Scene.Bounds, 0);
+        FitTo(_session.Scene.Bounds, _rotation);
+    }
+
+    /// <summary>How far the view is turned clockwise: 0, 90, 180 or 270 degrees.</summary>
+    public int Rotation => _rotation;
+
+    /// <summary>
+    /// Turns the view by a quarter turn (<paramref name="clockwise"/> or back) around the middle of the canvas, e.g.
+    /// to edit the palm (fingers hanging down: twice) or the sole (toes to the left: once clockwise) fingers up. Only
+    /// the screen turns: the design and its printout stay as they are.
+    /// </summary>
+    public void Rotate(bool clockwise)
+    {
+        var center = new Point(ActualWidth / 2, ActualHeight / 2);
+        var world = ToWorld(center);
+        _rotation = (_rotation + (clockwise ? 90 : 270)) % 360;
+        var c = Linear().Transform(new Point(world.X, world.Y));
+        _offset = new Vector(center.X - c.X, center.Y - c.Y);
+        InvalidateVisual();
     }
 
     /// <summary>
