@@ -48,6 +48,9 @@
                     <ToggleButton x:Name="ShowAllHandlesBox" Content="● 点をすべて表示" Style="{StaticResource ToolbarToggle}" Margin="0,2,0,2"
                                   Checked="ShowAllHandles_Changed" Unchecked="ShowAllHandles_Changed"
                                   ToolTip="オフ：線を見やすくするため、点はカーソルのいちばん近くのものと選んだものだけを出します。&#x0a;オン：すべての点を出します" />
+                    <ToggleButton x:Name="MirrorBox" Content="⇋ 左右反転" Style="{StaticResource ToolbarToggle}"
+                                  Checked="Mirror_Changed" Unchecked="Mirror_Changed"
+                                  ToolTip="画面だけを左右反転して表示します。鏡に映すように、形のかたよりやバランスを確かめながら編集できます。&#x0a;設計や印刷には影響しません" />
 
                     <Border Style="{StaticResource ToolbarSeparator}" />
 
@@ -92,6 +95,14 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                     </Grid>
+                                    <!-- The palm hangs fingers down and the sole lies toes to the left: these turn the view to edit them fingers up -->
+                                    <TextBlock Text="指を上にして編集" Style="{StaticResource FieldLabel}" Margin="6,10,0,4" />
+                                    <UniformGrid Columns="2">
+                                        <Button Content="✋ 手のひら" Click="PalmUp_Click" Margin="0,0,4,0"
+                                                ToolTip="手に集中し、画面を半回転して指先を上にします（左右反転と組み合わせられます）" />
+                                        <Button Content="🦶 足裏" Click="SoleUp_Click" Margin="4,0,0,0"
+                                                ToolTip="足に集中し、足裏の図を画面を回してつま先を上にします（左右反転と組み合わせられます）" />
+                                    </UniformGrid>
                                     <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" LineHeight="17">
                                         表示：線を出す　編集：点を出して動かせるようにする<LineBreak />
                                         集中：そのパーツだけ編集し、ほかは薄く表示してロック<LineBreak />

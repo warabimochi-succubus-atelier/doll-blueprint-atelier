@@ -276,6 +276,20 @@ public sealed class EditorScene
         }
         if (part == PartCatalog.Foot && FootGeometry.Frame(bp) is { } f && !double.IsNaN(SoleCenterY))
             pts.AddRange(FootGeometry.OutlinePoints(bp, f).Select(SoleToWorld));
+        return Padded(pts);
+    }
+
+    /// <summary>
+    /// The sole view alone (world mm, padded like <see cref="PartBounds"/>), to edit it toes up; null without one.
+    /// </summary>
+    public RectMm? SoleViewBounds(Blueprint bp)
+    {
+        if (double.IsNaN(SoleCenterY) || FootGeometry.Frame(bp) is not { } f || bp.FootSole.IsEmpty) return null;
+        return Padded(FootGeometry.OutlinePoints(bp, f).Select(SoleToWorld).ToList());
+    }
+
+    private RectMm Padded(List<Vec2> pts)
+    {
         if (pts.Count == 0) return Bounds;
         var r0 = RectMm.FromPoints(pts);
         double pad = Math.Max(r0.Width, r0.Height) * 0.08 + 5;

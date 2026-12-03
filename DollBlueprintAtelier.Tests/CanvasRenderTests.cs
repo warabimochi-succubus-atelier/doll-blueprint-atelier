@@ -46,6 +46,35 @@ public class CanvasRenderTests
                 var enc2 = new PngBitmapEncoder();
                 enc2.Frames.Add(BitmapFrame.Create(focused));
                 using (var f = File.Create(Path.Combine(dir, "editor-focus-hand.png"))) enc2.Save(f);
+
+                void Save(string name)
+                {
+                    canvas.UpdateLayout();
+                    var b = new RenderTargetBitmap(1000, 800, 96, 96, PixelFormats.Pbgra32);
+                    b.Render(canvas);
+                    var e = new PngBitmapEncoder();
+                    e.Frames.Add(BitmapFrame.Create(b));
+                    using var f = File.Create(Path.Combine(dir, name));
+                    e.Save(f);
+                }
+
+                // The palm fingers up (turned half round), then also mirrored
+                canvas.FitTo(session.Scene.PartBounds(session.Blueprint, Parts.PartCatalog.Hand), 180);
+                Save("editor-palm-up.png");
+                canvas.Mirror = true;
+                Save("editor-palm-up-mirrored.png");
+                canvas.Mirror = false;
+
+                // The sole toes up (turned a quarter clockwise)
+                session.FocusPart("foot");
+                canvas.FitTo(session.Scene.SoleViewBounds(session.Blueprint)!.Value, 90);
+                Save("editor-sole-up.png");
+
+                // The whole design mirrored
+                session.ExitFocus();
+                canvas.FitToView();
+                canvas.Mirror = true;
+                Save("editor-mirrored.png");
             }
             catch (Exception ex) { error = ex; }
         });
