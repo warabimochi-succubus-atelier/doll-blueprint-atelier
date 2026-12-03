@@ -14,38 +14,45 @@
     </Window.InputBindings>
     <!-- Laid out like Doll Iris Atelier: toolbar on top, the canvas on the left, the settings panel on the right, status bar below -->
     <DockPanel>
-        <!-- Top toolbar: app name | file | edit history | view | about. Flat buttons keep the row light. -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource BgMedium}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,0,0,1" Padding="10,4">
-            <DockPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
-                    <Image x:Name="LogoImage" Width="24" Height="24" Margin="0,0,8,0" Stretch="Uniform"
+        <!-- Top toolbar, as in Doll Iris Atelier: app name on the left; on the right edit history | start or open | keep it | view | about.
+             Boxed buttons; thin separators mark the groups. -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource BgMedium}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,0,0,1" Padding="12,8">
+            <DockPanel LastChildFill="True">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+                    <Image x:Name="LogoImage" Width="28" Height="28" Margin="0,0,10,0" Stretch="Uniform"
                            RenderOptions.BitmapScalingMode="HighQuality" />
-                    <TextBlock Text="{x:Static local:AppInfo.Name}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Static local:AppInfo.Name}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
                     <!-- Version badge, as in Doll Iris Atelier -->
                     <Border Background="#1E3A5F" CornerRadius="4" Margin="8,0,0,0" Padding="6,2" VerticalAlignment="Center">
                         <TextBlock Text="{x:Static local:AppInfo.VersionLabel}" FontSize="10" Foreground="{StaticResource TextAccent}" FontWeight="SemiBold" />
                     </Border>
                 </StackPanel>
-                <Button DockPanel.Dock="Right" Content="ⓘ" Click="About_Click" Style="{StaticResource ToolbarButton}" FontSize="14"
-                        VerticalAlignment="Center" ToolTip="バージョン情報（作者・説明書の場所）" />
                 <!-- WrapPanel: buttons move to a second row instead of being cut off in a narrow window -->
-                <WrapPanel VerticalAlignment="Center">
-                    <Button Content="🆕 新規" Click="New_Click" Style="{StaticResource ToolbarButton}" ToolTip="新しい設計を始めます" />
-                    <Button Content="📂 開く" Click="Open_Click" Style="{StaticResource ToolbarButton}" ToolTip="設計ファイルを開きます（Ctrl+O）" />
-                    <Button Content="💾 保存" Click="Save_Click" Style="{StaticResource ToolbarButton}" ToolTip="設計ファイルに保存します（Ctrl+S）" />
-                    <Button Content="別名で保存" Click="SaveAs_Click" Style="{StaticResource ToolbarButton}" ToolTip="名前を付けて別のファイルに保存します" />
+                <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="UndoButton" Content="↩ 元に戻す" Click="Undo_Click" Style="{StaticResource ToolbarButton}" ToolTip="1 つ前の状態に戻します（Ctrl+Z）" />
+                    <Button x:Name="RedoButton" Content="↪ やり直し" Click="Redo_Click" Style="{StaticResource ToolbarButton}" Margin="0,2,0,2" ToolTip="元に戻した操作をやり直します（Ctrl+Y）" />
 
                     <Border Style="{StaticResource ToolbarSeparator}" />
 
-                    <Button x:Name="UndoButton" Content="↩ 元に戻す" Click="Undo_Click" Style="{StaticResource ToolbarButton}" ToolTip="1 つ前の状態に戻します（Ctrl+Z）" />
-                    <Button x:Name="RedoButton" Content="↪ やり直し" Click="Redo_Click" Style="{StaticResource ToolbarButton}" ToolTip="元に戻した操作をやり直します（Ctrl+Y）" />
+                    <Button Content="🆕 新規" Click="New_Click" Style="{StaticResource ToolbarButton}" ToolTip="新しい設計を始めます" />
+                    <Button Content="📂 開く" Click="Open_Click" Style="{StaticResource ToolbarButton}" Margin="0,2,0,2" ToolTip="設計ファイルを開きます（Ctrl+O）" />
+
+                    <Border Style="{StaticResource ToolbarSeparator}" />
+
+                    <Button Content="💾 保存" Click="Save_Click" Style="{StaticResource ToolbarButton}" ToolTip="設計ファイルに保存します（Ctrl+S）" />
+                    <Button Content="別名で保存" Click="SaveAs_Click" Style="{StaticResource ToolbarButton}" Margin="0,2,0,2" ToolTip="名前を付けて別のファイルに保存します" />
 
                     <Border Style="{StaticResource ToolbarSeparator}" />
 
                     <Button Content="⤢ 全体を表示" Click="Fit_Click" Style="{StaticResource ToolbarButton}" ToolTip="設計図の全体が収まるように表示します" />
-                    <ToggleButton x:Name="ShowAllHandlesBox" Content="● 点をすべて表示" Style="{StaticResource ToolbarToggle}"
+                    <ToggleButton x:Name="ShowAllHandlesBox" Content="● 点をすべて表示" Style="{StaticResource ToolbarToggle}" Margin="0,2,0,2"
                                   Checked="ShowAllHandles_Changed" Unchecked="ShowAllHandles_Changed"
                                   ToolTip="オフ：線を見やすくするため、点はカーソルのいちばん近くのものと選んだものだけを出します。&#x0a;オン：すべての点を出します" />
+
+                    <Border Style="{StaticResource ToolbarSeparator}" />
+
+                    <Button Content="ⓘ" Click="About_Click" Style="{StaticResource ToolbarButton}" FontSize="14" Padding="9,3" Margin="0,2,0,2"
+                            ToolTip="バージョン情報（作者・説明書の場所）" />
                 </WrapPanel>
             </DockPanel>
         </Border>
