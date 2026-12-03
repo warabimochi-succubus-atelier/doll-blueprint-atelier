@@ -14,7 +14,8 @@
     </Window.InputBindings>
     <!-- Laid out like Doll Iris Atelier: toolbar on top, the canvas on the left, the settings panel on the right, status bar below -->
     <DockPanel>
-        <!-- Top toolbar, as in Doll Iris Atelier: app name on the left; on the right edit history | start or open | keep it | view | about.
+        <!-- Top toolbar, as in Doll Iris Atelier: app name on the left; on the right edit history | start or open | keep it | about
+             (how the canvas is shown is in the view bar above the canvas).
              Boxed buttons; thin separators mark the groups. -->
         <Border DockPanel.Dock="Top" Background="{StaticResource BgMedium}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel LastChildFill="True">
@@ -41,16 +42,6 @@
 
                     <Button Content="💾 保存" Click="Save_Click" Style="{StaticResource ToolbarButton}" ToolTip="設計ファイルに保存します（Ctrl+S）" />
                     <Button Content="別名で保存" Click="SaveAs_Click" Style="{StaticResource ToolbarButton}" Margin="0,2,0,2" ToolTip="名前を付けて別のファイルに保存します" />
-
-                    <Border Style="{StaticResource ToolbarSeparator}" />
-
-                    <Button Content="⤢ 全体を表示" Click="Fit_Click" Style="{StaticResource ToolbarButton}" ToolTip="設計図の全体が収まるように表示します" />
-                    <ToggleButton x:Name="ShowAllHandlesBox" Content="● 点をすべて表示" Style="{StaticResource ToolbarToggle}" Margin="0,2,0,2"
-                                  Checked="ShowAllHandles_Changed" Unchecked="ShowAllHandles_Changed"
-                                  ToolTip="オフ：線を見やすくするため、点はカーソルのいちばん近くのものと選んだものだけを出します。&#x0a;オン：すべての点を出します" />
-                    <ToggleButton x:Name="MirrorBox" Content="⇋ 左右反転" Style="{StaticResource ToolbarToggle}"
-                                  Checked="Mirror_Changed" Unchecked="Mirror_Changed"
-                                  ToolTip="画面だけを左右反転して表示します。鏡に映すように、形のかたよりやバランスを確かめながら編集できます。&#x0a;設計や印刷には影響しません" />
 
                     <Border Style="{StaticResource ToolbarSeparator}" />
 
@@ -83,9 +74,6 @@
 
                             <Expander Style="{StaticResource FoldSection}" Header="パーツの表示と編集" IsExpanded="True">
                                 <StackPanel>
-                                    <!-- Shown only while focused on one part, above the table so it needs no scrolling -->
-                                    <Button x:Name="ExitFocusButton" Content="↩ 全体に戻す" Click="ExitFocus_Click" Style="{StaticResource AddButton}"
-                                            HorizontalAlignment="Stretch" Margin="0,0,0,8" Visibility="Collapsed" />
                                     <!-- One row per part: name | 表示 | 編集 | 集中 (rows are built in code) -->
                                     <Grid x:Name="PartVisibilityPanel">
                                         <Grid.ColumnDefinitions>
@@ -95,17 +83,11 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                     </Grid>
-                                    <!-- The palm hangs fingers down and the sole lies toes to the left: these turn the view to edit them fingers up -->
-                                    <TextBlock Text="指を上にして編集" Style="{StaticResource FieldLabel}" Margin="6,10,0,4" />
-                                    <UniformGrid Columns="2">
-                                        <Button Content="✋ 手のひら" Click="PalmUp_Click" Margin="0,0,4,0"
-                                                ToolTip="手に集中し、画面を半回転して指先を上にします（左右反転と組み合わせられます）" />
-                                        <Button Content="🦶 足裏" Click="SoleUp_Click" Margin="4,0,0,0"
-                                                ToolTip="足に集中し、足裏の図を画面を回してつま先を上にします（左右反転と組み合わせられます）" />
-                                    </UniformGrid>
                                     <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" LineHeight="17">
                                         表示：線を出す　編集：点を出して動かせるようにする<LineBreak />
-                                        集中：そのパーツだけ編集し、ほかは薄く表示してロック<LineBreak />
+                                        集中：そのパーツだけ編集できるようにして拡大（ほかは薄く表示してロック）<LineBreak />
+                                        全体の「集中」：すべて表示・編集できるようにして全体を表示<LineBreak />
+                                        手のひら・足裏を指を上にするには、図の上の「回す」を使います。<LineBreak />
                                         どれも印刷には影響しません。
                                     </TextBlock>
                                 </StackPanel>
@@ -297,6 +279,28 @@
             </TabControl>
         </Border>
 
-        <local:BlueprintCanvas x:Name="Canvas" />
+        <!-- The canvas with its view bar: everything that only changes how the design is shown sits here, next to what
+             it changes. Zoom, turning and mirroring each have their own control, so each can be undone on its own. -->
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Background="{StaticResource BgLight}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,0,0,1" Padding="8,3">
+                <WrapPanel VerticalAlignment="Center">
+                    <Button Content="⤢ 画面に合わせる" Click="Fit_Click" Style="{StaticResource ToolbarButton}"
+                            ToolTip="設計図の全体が収まるように拡大・縮小します。&#x0a;向きや左右反転はそのままです" />
+                    <ToggleButton x:Name="ShowAllHandlesBox" Content="● 点をすべて表示" Style="{StaticResource ToolbarToggle}" Margin="0,2,0,2"
+                                  Checked="ShowAllHandles_Changed" Unchecked="ShowAllHandles_Changed"
+                                  ToolTip="オフ：線を見やすくするため、点はカーソルのいちばん近くのものと選んだものだけを出します。&#x0a;オン：すべての点を出します" />
+                    <Border Style="{StaticResource ToolbarSeparator}" />
+                    <ToggleButton x:Name="MirrorBox" Content="⇋ 左右反転" Style="{StaticResource ToolbarToggle}"
+                                  Checked="Mirror_Changed" Unchecked="Mirror_Changed"
+                                  ToolTip="画面だけを左右反転して表示します。鏡に映すように、形のかたよりやバランスを確かめながら編集できます。&#x0a;設計や印刷には影響しません" />
+                    <Border Style="{StaticResource ToolbarSeparator}" />
+                    <Button Content="⟲ 左に回す" Click="RotateLeft_Click" Style="{StaticResource ToolbarButton}"
+                            ToolTip="画面を左に 90° 回します（画面だけ。設計や印刷には影響しません）" />
+                    <Button Content="⟳ 右に回す" Click="RotateRight_Click" Style="{StaticResource ToolbarButton}" Margin="0,2,0,2"
+                            ToolTip="画面を右に 90° 回します（画面だけ。設計や印刷には影響しません）。&#x0a;足裏は 1 回でつま先が上、手のひらは 2 回で指先が上になります" />
+                </WrapPanel>
+            </Border>
+            <local:BlueprintCanvas x:Name="Canvas" />
+        </DockPanel>
     </DockPanel>
 </Window>

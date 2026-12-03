@@ -57,31 +57,65 @@ public partial class MainWindow : Window
             Grid.SetColumn(t, c);
             PartVisibilityPanel.Children.Add(t);
         }
-        int row = 1;
+        // First row: the whole doll. Its 集中 makes every part shown and editable and shows the whole; its 表示 and 編集
+        // turn showing and editing on or off for every part at once.
+        PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
+        _wholeName = new TextBlock { Text = "全体", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        _wholeShown = new CheckBox { VerticalAlignment = VerticalAlignment.Center, ToolTip = "すべてのパーツの線をまとめて表示・非表示にします" };
+        _wholeShown.Click += (_, _) =>
+        {
+            // On unless every part is already shown: then off
+            bool allShown = _session.HiddenParts.Count == 0;
+            foreach (var p in PartCatalog.All) _session.SetPartVisible(p.Id, !allShown);
+            SyncPartBoxes();
+        };
+        _wholeEditable = new CheckBox { VerticalAlignment = VerticalAlignment.Center, ToolTip = "すべてのパーツの編集をまとめてオン・オフします" };
+        _wholeFocus = new Button
+        {
+            Content = "集中", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 2, 2, 2), FontSize = 12,
+            ToolTip = "すべてのパーツを表示して編集できるようにし、全体を表示します",
+        };
+        _wholeEditable.Click += (_, _) =>
+        {
+            // On unless every shown part is already editable: then off
+            bool allEditable = PartCatalog.All.All(p => _session.HiddenParts.Contains(p.Id) || !_session.LockedParts.Contains(p.Id));
+            foreach (var p in PartCatalog.All) _session.SetPartEditable(p.Id, !allEditable);
+            SyncPartBoxes();
+        };
+        _wholeFocus.Click += (_, _) => FocusAll();
+        foreach (var (el, col) in new (UIElement, int)[] { (_wholeName, 0), (_wholeShown, 1), (_wholeEditable, 2), (_wholeFocus, 3) })
+        {
+            Grid.SetRow(el, 1);
+            Grid.SetColumn(el, col);
+            PartVisibilityPanel.Children.Add(el);
+        }
+        int row = 2;
         foreach (var part in PartCatalog.All)
         {
             PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
             string id = part.Id;
             var p = part;
-            var band = new Border { CornerRadius = new CornerRadius(4), Background = System.Windows.Media.Brushes.Transparent };
-            Grid.SetColumnSpan(band, 4);
             var name = new TextBlock { Text = part.Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
             var shown = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の線を表示します" };
             var editable = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の点を出して動かせるようにします" };
             var focus = new Button
             {
                 Content = "集中", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 2, 2, 2), FontSize = 12,
-                ToolTip = $"{part.Name}だけを編集します（ほかのパーツは薄く表示してロック）",
+                ToolTip = $"{part.Name}だけを編集できるようにし、{part.Name}に拡大します（ほかのパーツは薄く表示してロック）。\nあとから表示・編集のチェックを変えてもかまいません",
             };
             shown.Click += (_, _) =>
             {
                 _session.SetPartVisible(id, shown.IsChecked == true);
-                editable.IsEnabled = shown.IsChecked == true;
+                SyncPartBoxes();
             };
-            editable.Click += (_, _) => _session.SetPartEditable(id, editable.IsChecked == true);
+            editable.Click += (_, _) =>
+            {
+                _session.SetPartEditable(id, editable.IsChecked == true);
+                SyncPartBoxes();
+            };
             focus.Click += (_, _) => Focus(p);
-            _partRows[id] = (shown, editable, focus, band, name);
-            foreach (var (el, col) in new (UIElement, int)[] { (band, 0), (name, 0), (shown, 1), (editable, 2), (focus, 3) })
+            _partRows[id] = (shown, editable);
+            foreach (var (el, col) in new (UIElement, int)[] { (name, 0), (shown, 1), (editable, 2), (focus, 3) })
             {
                 Grid.SetRow(el, row);
                 Grid.SetColumn(el, col);
@@ -97,6 +131,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, message, "下書きを合わせられませんでした", MessageBoxButton.OK, MessageBoxImage.Information);
         };
         RefreshPanel();
+        SyncPartBoxes();
         UpdateTitle();
     }
 
@@ -314,7 +349,7 @@ public partial class MainWindow : Window
         var dlg = new UnderlayImportWindow(image) { Owner = this };
         if (dlg.ShowDialog() != true || dlg.Result is null) return;
         _session.ImportUnderlay(image, dlg.Result, dlg.Views);
-        Canvas.FitToView();
+        FitView();
         Autosave();
         StatusText.Text = dlg.Result.IsRectified
             ? "下書きを実寸で置きました。「足裏に合わせる」で位置を合わせてください。"
@@ -363,7 +398,7 @@ public partial class MainWindow : Window
         bp.Print = old.Print;
         _session.Replace(bp);
         _session.IsDirty = true;
-        Canvas.FitToView();
+        FitView();
         Autosave();
         StatusText.Text = "骨組みを再生成しました。";
     }
@@ -396,7 +431,7 @@ public partial class MainWindow : Window
         _filePath = null;
         _session.Replace(BlueprintGenerator.Create(), keepUndo: false);
         _session.IsDirty = false;
-        Canvas.FitToView();
+        FitView();
         Autosave();
     }
 
@@ -411,7 +446,7 @@ public partial class MainWindow : Window
             _filePath = dlg.FileName;
             _session.Replace(bp, keepUndo: false);
             _session.IsDirty = false;
-            Canvas.FitToView();
+            FitView();
             Autosave();
             StatusText.Text = "開きました: " + dlg.FileName;
         }
@@ -518,7 +553,31 @@ public partial class MainWindow : Window
 
     private void Undo_Click(object sender, RoutedEventArgs e) { _session.Undo(); Autosave(); }
     private void Redo_Click(object sender, RoutedEventArgs e) { _session.Redo(); Autosave(); }
-    private void Fit_Click(object sender, RoutedEventArgs e) => Canvas.FitToView();
+    private void Fit_Click(object sender, RoutedEventArgs e)
+    {
+        FitView();
+        Canvas.Focus();
+    }
+
+    /// <summary>The whole design fills the canvas; only the zoom changes (the view keeps how it is turned and mirrored).</summary>
+    private void FitView() => Canvas.FitToView();
+
+    private void RotateLeft_Click(object sender, RoutedEventArgs e) => RotateView(false);
+    private void RotateRight_Click(object sender, RoutedEventArgs e) => RotateView(true);
+
+    /// <summary>Turns the view a quarter turn, e.g. the palm fingers up (twice) or the sole toes up (once to the right).</summary>
+    private void RotateView(bool clockwise)
+    {
+        Canvas.Rotate(clockwise);
+        StatusText.Text = Canvas.Rotation switch
+        {
+            0 => "元の向きに戻しました。",
+            90 => "右に 90° 回して表示しています（足裏はつま先が上）。",
+            180 => "半回転して表示しています（手のひらは指先が上）。",
+            _ => "左に 90° 回して表示しています。",
+        } + (Canvas.Rotation == 0 ? "" : "画面だけで、設計や印刷はそのままです。");
+        Canvas.Focus();
+    }
 
     private void ShowAllHandles_Changed(object sender, RoutedEventArgs e)
     {
@@ -539,42 +598,28 @@ public partial class MainWindow : Window
         Canvas.Focus();
     }
 
-    private readonly Dictionary<string, (CheckBox Shown, CheckBox Editable, Button Focus, Border Band, TextBlock Name)> _partRows = new();
+    private readonly Dictionary<string, (CheckBox Shown, CheckBox Editable)> _partRows = new();
 
-    private void ExitFocus_Click(object sender, RoutedEventArgs e) => ExitFocus();
-
-    /// <summary>Focus on one part (D19): the others faint and locked, the view zoomed to it.</summary>
+    /// <summary>
+    /// Focus on one part (D19): only it editable, the others faint and locked, the view zoomed to it. A one-off
+    /// change of the checkboxes, not a mode; the view keeps how it is turned and mirrored.
+    /// </summary>
     private void Focus(PartDefinition part)
     {
         _session.FocusPart(part.Id);
         SyncPartBoxes();
         Canvas.FitTo(_session.Scene.PartBounds(_session.Blueprint, part));
-        StatusText.Text = $"{part.Name}に集中しています（ほかのパーツは薄く表示してロック）。「全体に戻す」で元の表示に戻ります。";
+        StatusText.Text = $"{part.Name}だけを編集できるようにしました（ほかのパーツは薄く表示してロック）。「全体」の「集中」ですべて編集できるように戻せます。";
         Canvas.Focus();
     }
 
-    /// <summary>The palm hangs fingers down in the side view: focus on the hand with the view turned half round.</summary>
-    private void PalmUp_Click(object sender, RoutedEventArgs e)
+    /// <summary>The 全体 row's 集中: every part shown and editable, the whole design in view.</summary>
+    private void FocusAll()
     {
-        _session.FocusPart(PartCatalog.Hand.Id);
+        _session.FocusAll();
         SyncPartBoxes();
-        Canvas.FitTo(_session.Scene.PartBounds(_session.Blueprint, PartCatalog.Hand), 180);
-        StatusText.Text = "手のひらを指先を上にして表示しています（画面を半回転）。「全体に戻す」か「全体を表示」で元の向きに戻ります。";
-        Canvas.Focus();
-    }
-
-    /// <summary>The sole view lies toes to the left: focus on the foot with the view turned a quarter clockwise.</summary>
-    private void SoleUp_Click(object sender, RoutedEventArgs e)
-    {
-        _session.FocusPart(PartCatalog.Foot.Id);
-        SyncPartBoxes();
-        if (_session.Scene.SoleViewBounds(_session.Blueprint) is not { } sole)
-        {
-            StatusText.Text = "足裏の図がありません。";
-            return;
-        }
-        Canvas.FitTo(sole, 90);
-        StatusText.Text = "足裏をつま先を上にして表示しています（画面を右に 90° 回転。外側が右）。「全体に戻す」か「全体を表示」で元の向きに戻ります。";
+        Canvas.FitToView();
+        StatusText.Text = "すべてのパーツを表示して編集できるようにしました。";
         Canvas.Focus();
     }
 
@@ -585,29 +630,24 @@ public partial class MainWindow : Window
         Canvas.Focus();
     }
 
-    private void ExitFocus()
-    {
-        _session.ExitFocus();
-        SyncPartBoxes();
-        Canvas.FitToView();
-        StatusText.Text = "";
-    }
-
     /// <summary>The 表示 / 編集 checkboxes as the session has them (after a focus changed them).</summary>
     private void SyncPartBoxes()
     {
-        foreach (var (id, (shown, editable, focus, band, name)) in _partRows)
+        foreach (var (id, (shown, editable)) in _partRows)
         {
             shown.IsChecked = !_session.HiddenParts.Contains(id);
             editable.IsChecked = !_session.LockedParts.Contains(id);
             editable.IsEnabled = shown.IsChecked == true;
-            bool focused = id == _session.FocusedPart;
-            band.Background = focused ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0x3A, 0x5F)) : System.Windows.Media.Brushes.Transparent;
-            name.Foreground = focused ? ThemeBrush("TextAccent") : ThemeBrush("TextPrimary");
-            name.FontWeight = focused ? FontWeights.SemiBold : FontWeights.Normal;
-            focus.Content = focused ? "集中中" : "集中";
-            focus.IsEnabled = !focused;
         }
-        ExitFocusButton.Visibility = _session.FocusedPart is null ? Visibility.Collapsed : Visibility.Visible;
+        var shownParts = PartCatalog.All.Where(p => !_session.HiddenParts.Contains(p.Id)).ToList();
+        _wholeShown.IsChecked = shownParts.Count == PartCatalog.All.Count ? true : shownParts.Count == 0 ? false : null;
+        int editableCount = shownParts.Count(p => !_session.LockedParts.Contains(p.Id));
+        _wholeEditable.IsChecked = editableCount == shownParts.Count ? true : editableCount == 0 ? false : null;
+        _wholeEditable.IsEnabled = shownParts.Count > 0;
     }
+
+    private TextBlock _wholeName = null!;
+    private CheckBox _wholeShown = null!;
+    private CheckBox _wholeEditable = null!;
+    private Button _wholeFocus = null!;
 }

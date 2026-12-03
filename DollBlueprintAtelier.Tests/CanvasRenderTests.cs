@@ -71,7 +71,7 @@ public class CanvasRenderTests
                 Save("editor-sole-up.png");
 
                 // The whole design mirrored
-                session.ExitFocus();
+                session.FocusAll();
                 canvas.FitToView();
                 canvas.Mirror = true;
                 Save("editor-mirrored.png");
