@@ -31,7 +31,20 @@ public sealed class CornerPicker : FrameworkElement
     }
 
     public IReadOnlyList<Vec2> Corners => _corners;
-    public bool PickingEnabled { get; set; } = true;
+    private bool _pickingEnabled = true;
+
+    /// <summary>Whether corners are shown and can be placed; changing it redraws so the corners and hint appear or go.</summary>
+    public bool PickingEnabled
+    {
+        get => _pickingEnabled;
+        set
+        {
+            if (_pickingEnabled == value) return;
+            _pickingEnabled = value;
+            if (!value) { _dragIndex = -1; Cursor = Cursors.Arrow; }
+            InvalidateVisual();
+        }
+    }
     public event EventHandler? CornersChanged;
 
     public void SetImage(BitmapSource image)
