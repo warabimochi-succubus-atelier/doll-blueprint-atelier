@@ -233,7 +233,14 @@ public partial class MainWindow : Window
             foreach (var v in _session.UnderlayValues(view)) box.Children.Add(ValueRow(v, "0.####"));
 
             var remove = new Button { Content = $"{name}の下書きを外す", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
-            remove.Click += (_, _) => { _session.RemoveUnderlay(view); Autosave(); };
+            remove.Click += (_, _) =>
+            {
+                if (MessageBox.Show(this, $"{name}の下書きを外します（元に戻すで取り消せます）。よろしいですか？",
+                        $"{name}の下書きを外す", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                    return;
+                _session.RemoveUnderlay(view);
+                Autosave();
+            };
             box.Children.Add(remove);
             UnderlayPanel.Children.Add(box);
         }
