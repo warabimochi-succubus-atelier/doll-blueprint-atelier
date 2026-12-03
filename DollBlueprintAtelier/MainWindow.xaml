@@ -284,11 +284,26 @@
         <DockPanel>
             <Border DockPanel.Dock="Top" Background="{StaticResource BgLight}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,0,0,1" Padding="8,3">
                 <WrapPanel VerticalAlignment="Center">
-                    <Button Content="⤢ 画面に合わせる" Click="Fit_Click" Style="{StaticResource ToolbarButton}"
-                            ToolTip="設計図の全体が収まるように拡大・縮小します。&#x0a;向きや左右反転はそのままです" />
-                    <ToggleButton x:Name="ShowAllHandlesBox" Content="● 点をすべて表示" Style="{StaticResource ToolbarToggle}" Margin="0,2,0,2"
+                    <!-- Which guides are drawn: three groups, or all at once (display only); a reference line goes with its label -->
+                    <Button x:Name="LabelsButton" Content="📏 基準線・名前 ▾" Click="Labels_Click" Style="{StaticResource ToolbarButton}" Margin="0,2,0,2"
+                            ToolTip="基準線とその名前・高さ、図の名前を出すか選びます。隠した基準線はつかめなくなります（画面だけ。印刷には影響しません）">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem x:Name="BodyLabelsItem" Header="基準線と名前・高さ（頭頂・ウエストなど）" IsCheckable="True" IsChecked="True" Click="LabelItem_Click" />
+                                <MenuItem x:Name="ArmLabelsItem" Header="腕の基準線と名前・高さ（肘・手首・指先）" IsCheckable="True" IsChecked="True" Click="LabelItem_Click" />
+                                <MenuItem x:Name="ViewLabelsItem" Header="図の名前（正面・側面・足裏・内側／外側）" IsCheckable="True" IsChecked="True" Click="LabelItem_Click" />
+                                <Separator />
+                                <MenuItem Header="すべて表示" Click="AllLabelsOn_Click" />
+                                <MenuItem Header="すべて隠す" Click="AllLabelsOff_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Border Style="{StaticResource ToolbarSeparator}" />
+                    <ToggleButton x:Name="ShowAllHandlesBox" Content="● 点をすべて表示" Style="{StaticResource ToolbarToggle}"
                                   Checked="ShowAllHandles_Changed" Unchecked="ShowAllHandles_Changed"
                                   ToolTip="オフ：線を見やすくするため、点はカーソルのいちばん近くのものと選んだものだけを出します。&#x0a;オン：すべての点を出します" />
+                    <Button Content="⤢ 画面に合わせる" Click="Fit_Click" Style="{StaticResource ToolbarButton}" Margin="0,2,0,2"
+                            ToolTip="編集にチェックが付いているパーツが収まるように拡大・縮小します（全部か、1 つもないときは全体）。&#x0a;向きや左右反転はそのままです" />
                     <Border Style="{StaticResource ToolbarSeparator}" />
                     <ToggleButton x:Name="MirrorBox" Content="⇋ 左右反転" Style="{StaticResource ToolbarToggle}"
                                   Checked="Mirror_Changed" Unchecked="Mirror_Changed"
