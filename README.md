@@ -1,4 +1,33 @@
-# Doll Blueprint Atelier
+# Doll Blueprint Atelier (球体関節人形の設計図・型紙ツール)
+
+![Doll Blueprint Atelier のデスクトップ版。左に正面図と側面図（下に足裏の図）、右に「パーツの表示と編集」のパネルが並ぶ画面](docs/images/screenshot-desktop.png)
+
+## Overview (English)
+
+**Doll Blueprint Atelier** is a Windows desktop app (WPF / .NET 10) for designing the front and side blueprints of a ball-jointed doll (BJD) and printing actual-size templates of each part, for sculpting the original by hand in stone clay or similar materials.
+
+- **Made for paper and clay**: the goal is templates you can print and hold against the clay, not a pretty picture on screen. It works fully offline.
+- **From height and head count**: enter the total height (50–2000 mm) and the number of heads tall (2–10), and the app builds landmarks, joints and outlines for the head, chest, pelvis, upper arm, forearm, hand, thigh, shin and foot. Shape them by dragging spline control points, or type values in millimetres.
+- **Linked views**: the front and side views share the same height landmarks, so moving one updates both. The chest and pelvis are symmetric; hands and feet have five fingers / toes and a sole view. Guides for the eyes, brows, ears, jaw line, mouth and nose are printed on the head template.
+- **From a paper sketch**: load a photo of a hand-drawn sketch (even one taken at an angle with a phone), click the four corners of the paper, and it becomes an actual-size underlay to trace over.
+- **Actual-size output**: export PDF or SVG templates (A4, A3 or Letter) with a 10 cm calibration scale and a grid. Parts that do not fit are split over several pages with glue margins and alignment marks.
+
+### Basic workflow
+
+1. In the *設計* (Design) tab, enter the total height and heads tall, and press *骨組みを再生成* (Regenerate skeleton).
+2. Drag the outline points, landmarks and joints to shape each part. Press a number key (1–9) to focus on one part, 0 for the whole doll.
+3. **💾 Save** the design as `*.blueprint.json`. Work in progress is also saved automatically.
+4. In the *印刷* (Print) tab, pick the parts and the paper, press **📄 PDF を出力…** (Export PDF), and print it at **actual size (100%)**. Check the 10 cm scale with a ruler.
+
+3D modelling and general drawing tools are out of scope. The user interface is in Japanese.
+
+### Get the app
+
+- **Windows desktop app**: open the [Releases page](https://github.com/warabimochi-succubus-atelier/doll-blueprint-atelier/releases), download `DollBlueprintAtelier-vX.Y.Z-win-x64.zip` from *Assets* of the newest release, unzip it, and run `DollBlueprintAtelier.exe`. No .NET install is needed (Windows 10 / 11, 64-bit). If Windows SmartScreen warns you, choose *More info* → *Run anyway*. See [USER_MANUAL.md](USER_MANUAL.md) for the full manual and [docs/SPEC.md](docs/SPEC.md) for the specification (both in Japanese).
+
+---
+
+## 概要
 
 球体関節人形（BJD）を石粉粘土などで手作業で原型制作するための、**設計図（正面図・側面図）を作り、型紙として等倍で印刷する**ツールです。
 
