@@ -3,103 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="操作のしかた"
         Icon="Assets/AppIcon.ico"
-        Width="440" SizeToContent="Height" MinWidth="320" MinHeight="300"
+        Width="560" SizeToContent="Height" MinWidth="380" MinHeight="300"
         ShowInTaskbar="False" ShowActivated="True"
         WindowStartupLocation="Manual"
         Background="{StaticResource BgMedium}" Foreground="{StaticResource TextPrimary}"
         FontFamily="Yu Gothic UI, Meiryo UI, Segoe UI" FontSize="13">
     <!-- Not modal: it can stay open beside the canvas (the legend in view) while points are moved. Opened with the
-         toolbar's ？ or F1; Esc closes it -->
+         toolbar's ？ or F1; Esc closes it. The sections are tables of 操作 | すること, built in HelpWindow.xaml.cs -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="16">
-            <TextBlock Style="{StaticResource Hint}" Margin="0" LineHeight="19">
-                <Run Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" Text="パーツの表示と編集" /><LineBreak />
-                表示：線を出す　編集：点を出して動かせるようにする<LineBreak />
-                集中（パーツ名のクリックでも）：そのパーツだけ編集できるようにして拡大（ほかは薄く表示してロック）<LineBreak />
-                数字キー：0 で全体、1〜9 で一覧の上から順に集中（頭が 1、足が 9）<LineBreak />
-                全体の「集中」：すべて表示・編集できるようにして全体を表示<LineBreak />
-                手のひら・足裏を指を上にするには、図の上の「回す」を使います。どれも印刷には影響しません。<LineBreak />
-                <Run Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" Text="点を動かす" /><LineBreak />
-                左ドラッグ：点・基準線・関節を動かす<LineBreak />
-                何もないところから左ドラッグ：囲んだ点をまとめて選ぶ<LineBreak />
-                Ctrl／Shift＋クリック：点を選択に足す・はずす<LineBreak />
-                矢印キー：選んだ点を 1 mm ずつ動かす（Ctrl＋で 0.1）<LineBreak />
-                線の上をダブルクリック：点を足す<LineBreak />
-                Delete：選んだ点を消す<LineBreak />
-                Ctrl+Z / Ctrl+Y：元に戻す / やり直し<LineBreak />
-                <Run Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" Text="画面の見かた" /><LineBreak />
-                ホイール（2 本指スワイプ）：上下に動かす（Shift＋で左右）<LineBreak />
-                Ctrl＋ホイール（ピンチ）：カーソルの位置を中心に拡大・縮小<LineBreak />
-                右ドラッグ・中ドラッグ：画面を動かす<LineBreak />
-                Home：画面に合わせる<LineBreak />
-                F1：この説明を開く<LineBreak />
-                <Run Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" Text="点の見かた" /><LineBreak />
-                点はカーソルの近くに来ると現れます（図の上の「点をすべて表示」で全部）
-            </TextBlock>
-            <!-- Legend: each mark drawn as on the canvas (same shape and color, on white paper) -->
-            <Grid Margin="0,4,0,0" TextElement.FontSize="11" TextElement.Foreground="{StaticResource TextMuted}">
-                <Grid.Resources>
-                    <Style TargetType="Border" x:Key="Swatch">
-                        <Setter Property="Background" Value="White" />
-                        <Setter Property="CornerRadius" Value="3" />
-                        <Setter Property="Width" Value="26" />
-                        <Setter Property="Height" Value="18" />
-                        <Setter Property="Margin" Value="0,2,8,2" />
-                    </Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="VerticalAlignment" Value="Center" />
-                        <Setter Property="TextWrapping" Value="Wrap" />
-                    </Style>
-                </Grid.Resources>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                    <RowDefinition /><RowDefinition /><RowDefinition />
-                </Grid.RowDefinitions>
-
-                <Border Style="{StaticResource Swatch}">
-                    <Ellipse Width="9" Height="9" Fill="White" Stroke="#1E46A0" StrokeThickness="1.5" />
-                </Border>
-                <TextBlock Grid.Column="1" Text="輪郭の制御点（手・足裏は小さめ）" />
-
-                <Border Grid.Row="1" Style="{StaticResource Swatch}">
-                    <Rectangle Width="7" Height="7" Fill="White" Stroke="#BE6E28" StrokeThickness="1.2" />
-                </Border>
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="関節の中心（動かすと関節が移動）" />
-
-                <Border Grid.Row="2" Style="{StaticResource Swatch}">
-                    <Canvas Width="22" Height="10">
-                        <Path Stroke="#BE6E28" StrokeThickness="1" Fill="#BE6E28"
-                              Data="M 2,5 L 20,5 M 2,5 L 5,3 L 5,7 Z M 20,5 L 17,3 L 17,7 Z" />
-                        <Ellipse Canvas.Left="8" Canvas.Top="2" Width="6" Height="6" Fill="#BE6E28" />
-                    </Canvas>
-                </Border>
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="関節の直径（正面図の円の右端。左右に動かす）" />
-
-                <Border Grid.Row="3" Style="{StaticResource Swatch}">
-                    <Polygon Points="0,5 9,0 9,10" Fill="Gray" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock Grid.Row="3" Grid.Column="1" Text="基準線（上下に動かす）" />
-
-                <Border Grid.Row="4" Style="{StaticResource Swatch}">
-                    <Polygon Points="5,0 10,5 5,10 0,5" Fill="White" Stroke="#5A3C82" StrokeThickness="1.5"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock Grid.Row="4" Grid.Column="1" Text="目・口・耳・眉の位置" />
-
-                <Border Grid.Row="5" Style="{StaticResource Swatch}">
-                    <Ellipse Width="6" Height="6" Fill="#5A3C82" />
-                </Border>
-                <TextBlock Grid.Row="5" Grid.Column="1" Text="目・口・耳の大きさ、眉の長さ" />
-
-                <Border Grid.Row="6" Style="{StaticResource Swatch}">
-                    <Ellipse Width="6" Height="6" Fill="White" Stroke="#5A3C82" StrokeThickness="1.3" />
-                </Border>
-                <TextBlock Grid.Row="6" Grid.Column="1" Text="あごの線の点" />
-            </Grid>
-        </StackPanel>
+        <StackPanel x:Name="Body" Margin="18,12,18,18" />
     </ScrollViewer>
 </Window>
