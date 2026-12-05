@@ -73,6 +73,7 @@ public partial class MainWindow : Window
         _wholeFocus = new Button
         {
             Content = "集中", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 2, 2, 2), FontSize = 12,
+            Style = (Style)FindResource("RowButton"),
             ToolTip = "すべてのパーツを表示して編集できるようにし、全体を表示します",
         };
         _wholeEditable.Click += (_, _) =>
@@ -101,6 +102,7 @@ public partial class MainWindow : Window
             var focus = new Button
             {
                 Content = "集中", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 2, 2, 2), FontSize = 12,
+                Style = (Style)FindResource("RowButton"),
                 ToolTip = $"{part.Name}だけを編集できるようにし、{part.Name}に拡大します（ほかのパーツは薄く表示してロック）。\nあとから表示・編集のチェックを変えてもかまいません",
             };
             shown.Click += (_, _) =>
