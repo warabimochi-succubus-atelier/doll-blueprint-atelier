@@ -99,7 +99,7 @@ public partial class MainWindow : Window
             PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
             string id = part.Id;
             var p = part;
-            string focusTip = $"{part.Name}だけを編集できるようにし、{part.Name}に拡大します（ほかのパーツは薄く表示してロック）。\nあとから表示・編集のチェックを変えてもかまいません";
+            string focusTip = $"{part.Name}だけを編集できるようにし、{part.Name}に拡大します（ほかのパーツは薄く表示してロック。キー {row - 1}）。\nあとから表示・編集のチェックを変えてもかまいません";
             var name = PartName(part.Name, focusTip, () => Focus(p));
             var shown = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の線を表示します" };
             var editable = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の点を出して動かせるようにします" };
@@ -301,7 +301,7 @@ public partial class MainWindow : Window
         return b;
     }
 
-    private const string WholeFocusTip = "すべてのパーツを表示して編集できるようにし、全体を表示します";
+    private const string WholeFocusTip = "すべてのパーツを表示して編集できるようにし、全体を表示します（キー 0）";
 
     /// <summary>
     /// A part's name in the parts list. Clicking it is the same as its 集中: a wider target than the small button,
@@ -636,6 +636,27 @@ public partial class MainWindow : Window
     {
         Canvas.HandleDisplay = ShowAllHandlesBox.IsChecked == true ? HandleDisplay.All : HandleDisplay.Nearest;
         Canvas.Focus();
+    }
+
+    /// <summary>
+    /// Number keys focus a part, in the parts list's order: 0 the whole doll, 1 頭 … 9 足 (the top row or the number
+    /// pad). Not while typing in a text box, where the digits are input, and not with Ctrl / Alt / Shift.
+    /// </summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or ComboBox) return;
+        int digit = e.Key switch
+        {
+            >= Key.D0 and <= Key.D9 => e.Key - Key.D0,
+            >= Key.NumPad0 and <= Key.NumPad9 => e.Key - Key.NumPad0,
+            _ => -1,
+        };
+        if (digit < 0 || digit > PartCatalog.All.Count) return;
+        if (digit == 0) FocusAll();
+        else Focus(PartCatalog.All[digit - 1]);
+        e.Handled = true;
     }
 
     protected override void OnClosing(CancelEventArgs e)
