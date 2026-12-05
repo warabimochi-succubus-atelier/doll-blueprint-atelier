@@ -1,7 +1,8 @@
 name: Release desktop version
 
 # Pushing a tag such as v0.1.0 builds the desktop app (WPF) and attaches
-# DollBlueprintAtelier-<tag>-win-x64.zip to a GitHub Release of that tag:
+# DollBlueprintAtelier-<tag>-win-x64.zip (the exe, USER_MANUAL.md, LICENSE, NOTICE.md and README.md) to a GitHub
+# Release of that tag:
 #   git tag v0.1.0
 #   git push origin v0.1.0
 # The tag must match <Version> in DollBlueprintAtelier/DollBlueprintAtelier.csproj.
@@ -63,15 +64,18 @@ jobs:
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
           --output "dist/$env:PACKAGE"
 
-      # A folder with the exe and the user-facing README (docs/README_DIST.md), not the repository's one with the
-      # build steps. LICENSE is added here once the license is decided (docs/SPEC.md 11.2 Q6).
+      # A folder with the exe and the documents. The documents keep their places in the repository (USER_MANUAL.md,
+      # LICENSE and NOTICE.md at the top), so the links between them work in the zip too (DistributionDocsTests).
+      # README.md is the one for users (docs/README_DIST.md), not the repository's one with the build steps.
       - name: Zip
         run: |
+          Copy-Item LICENSE, NOTICE.md, USER_MANUAL.md "dist/$env:PACKAGE"
           Copy-Item docs/README_DIST.md "dist/$env:PACKAGE/README.md"
           Get-ChildItem -Recurse "dist/$env:PACKAGE" | Format-Table FullName, Length
           Compress-Archive -Path "dist/$env:PACKAGE" -DestinationPath "dist/$env:PACKAGE.zip"
 
-      # 0.x versions are pre-releases. Re-running replaces the zip of an existing release.
+      # A tag with a suffix after a hyphen (v0.2.0-beta, v1.0.0-rc.1) is a pre-release; a plain one (v0.1.0) is a
+      # normal release and becomes Latest. Re-running replaces the zip of an existing release.
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,7 +87,7 @@ jobs:
             gh release upload $env:TAG "dist/$env:PACKAGE.zip" --clobber
           } else {
             # @(...) keeps it an array: a one-item if result becomes a plain string, and @pre would then splat it char by char
-            $pre = @(if ($env:TAG.StartsWith('v0.')) { '--prerelease' })
+            $pre = @(if ($env:TAG.Contains('-')) { '--prerelease' })
             gh release create $env:TAG "dist/$env:PACKAGE.zip" --title $env:TAG --generate-notes --verify-tag @pre
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

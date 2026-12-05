@@ -1,20 +1,54 @@
+using System.Reflection;
+
 namespace DollBlueprintAtelier;
 
 /// <summary>
-/// The app's name, version and author, shared by the toolbar and the 「バージョン情報」 dialog.
+/// The app's name, version, author and license, and its documents, shared by the toolbar and the 「バージョン情報」 dialog.
 /// </summary>
 public static class AppInfo
 {
     public const string Name = "Doll Blueprint Atelier";
     public const string Author = "わらびもちサキュバス工房";
     public const string Copyright = "© 2026 わらびもちサキュバス工房";
+    public const string License = "MIT License";
 
-    /// <summary>"v0.1.0", read from &lt;Version&gt; in DollBlueprintAtelier.csproj so there is only one place to change it.</summary>
-    public static string VersionLabel { get; } = MakeVersionLabel();
+    /// <summary>The documents the release zip puts next to the exe (.github/workflows/release.yml).</summary>
+    public const string ManualFile = "USER_MANUAL.md";
+    public const string LicenseFile = "LICENSE";
 
-    private static string MakeVersionLabel()
+    /// <summary>
+    /// Opens <paramref name="fileName"/> from the exe's folder with the app Windows uses for it, or with Notepad when
+    /// there is none (a fresh Windows has no app for .md, and LICENSE has no extension at all).
+    /// </summary>
+    /// <returns>False when the file is not there (e.g. run from the build output) or nothing could open it.</returns>
+    public static bool OpenDocument(string fileName)
     {
-        var version = typeof(AppInfo).Assembly.GetName().Version;
-        return version is null ? "" : $"v{version.Major}.{version.Minor}.{version.Build}";
+        string path = System.IO.Path.Combine(AppContext.BaseDirectory, fileName);
+        if (!System.IO.File.Exists(path)) return false;
+        if (System.IO.Path.HasExtension(path)
+            && TryStart(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }))
+            return true;
+        return TryStart(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{path}\"") { UseShellExecute = true });
     }
+
+    private static bool TryStart(System.Diagnostics.ProcessStartInfo start)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(start);
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// "v0.1.0" or "v0.2.0-beta", from &lt;Version&gt; in DollBlueprintAtelier.csproj (the part before any "+commit"),
+    /// so there is only one place to change it and a pre-release shows its suffix. Same as Doll Iris Atelier.
+    /// </summary>
+    public static string VersionLabel { get; } = "v" + (typeof(AppInfo).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+        ?? typeof(AppInfo).Assembly.GetName().Version?.ToString(3) ?? "");
 }
