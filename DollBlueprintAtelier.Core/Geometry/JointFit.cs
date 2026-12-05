@@ -71,7 +71,8 @@ public static class JointFit
             double center = BlueprintGeometry.JointCenter(bp, end.Joint, c.View).X;
             double sign = c.Side == ContourSide.Positive ? 1 : -1;
             double axis = BlueprintGeometry.AxisAt(bp, c.AxisFrom, c.AxisTo, c.View, y);
-            p.Offset = Math.Max(minOffset, sign * (center + sign * half - axis));
+            // Held within the design's limits: a nearly flat axis can put the distance from it far out
+            p.Offset = Math.Max(minOffset, DesignLimits.Clamp(sign * (center + sign * half - axis)));
             moved++;
         }
         return moved;

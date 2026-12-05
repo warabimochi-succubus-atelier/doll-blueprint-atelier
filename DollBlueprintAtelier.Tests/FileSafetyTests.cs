@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using DollBlueprintAtelier.Editing;
 using DollBlueprintAtelier.Geometry;
 using DollBlueprintAtelier.Models;
+using DollBlueprintAtelier.Parts;
 using DollBlueprintAtelier.Proportions;
 using DollBlueprintAtelier.Services;
 using DollBlueprintAtelier.Underlays;
@@ -66,6 +67,37 @@ public class FileSafetyTests
         Assert.Equal(before.Scale, s.Blueprint.Underlays[ViewKind.Front].Scale);
         Assert.Equal(before.OffsetY, s.Blueprint.Underlays[ViewKind.Front].OffsetY);
         AssertReopens(s);
+    }
+
+    /// <summary>
+    /// The knee and ankle centers almost at one height with the ankle far out to the side make the shin's axis nearly
+    /// flat (found by random editing): fitting the outline to the ankle or dragging a shin point put the point
+    /// millions of mm from that axis.
+    /// </summary>
+    [Fact]
+    public void Editing_a_part_whose_axis_is_nearly_flat_still_saves_a_file_that_opens()
+    {
+        var bp = BlueprintGenerator.Create(420, 6.5);
+        var ankle = bp.Joints[JointId.Ankle];
+        ankle.X = DesignLimits.MaxValue;
+        ankle.YOffset = BlueprintGeometry.JointY(bp, JointId.Knee) - 0.3 - bp.Y(ankle.Landmark);
+        var s = new EditorSession(bp);
+        foreach (var end in JointFit.EndsAt(JointId.Ankle))
+        {
+            s.FitContoursToJoint(end);
+            s.FitJointToContours(end);
+        }
+        AssertReopens(s);
+        // Each of the shin's points nudged out and in, on either side of the axis
+        foreach (var h in s.Scene.Handles.Where(h => h.Kind == HandleKind.ControlPoint && PartCatalog.OfContour(h.ContourId!) == PartCatalog.Shin).ToList())
+            foreach (double dx in new[] { 5.0, -5.0 })
+            {
+                var now = s.Scene.Handles.First(x => EditorSession.SameItem(x, h));
+                s.BeginDrag(now);
+                s.DragTo(now.Position + new Vec2(dx, 0));
+                s.EndDrag();
+                AssertReopens(s);
+            }
     }
 
     [Theory]

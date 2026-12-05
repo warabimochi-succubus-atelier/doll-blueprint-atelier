@@ -475,7 +475,9 @@ public sealed class EditorSession
                 double axis = BlueprintGeometry.AxisAt(bp, c.AxisFrom, c.AxisTo, c.View, py);
                 double viewX = Scene.ViewX(world.X, c.View);
                 double sign = c.Side == ContourSide.Positive ? 1 : -1;
-                p.Offset = Math.Max(MinOffsetMm, sign * (viewX - axis));
+                // The axis is found along the line between two joints: when they sit at almost the same height it runs
+                // nearly flat and the distance from it can come out huge, so it is held within the design's limits
+                p.Offset = Math.Max(MinOffsetMm, DesignLimits.Clamp(sign * (viewX - axis)));
                 break;
             }
             case HandleKind.JointCenter:
@@ -768,7 +770,7 @@ public sealed class EditorSession
         if (JointFit.DiameterFromContours(Blueprint, end) is not { } d || !Blueprint.Joints.TryGetValue(end.Joint, out var j))
             return false;
         PushUndo();
-        j.Diameter = Math.Max(MinDiameterMm, d);
+        j.Diameter = Math.Max(MinDiameterMm, DesignLimits.Clamp(d));
         AfterFit();
         return true;
     }
