@@ -22,11 +22,9 @@ public static class PdfExporter
 
     public static double MmToPt(double mm) => mm * PtPerMm;
 
-    public static void Export(string path, IReadOnlyList<Page> pages, string title)
-    {
-        using var file = File.Create(path);
-        Export(file, pages, title);
-    }
+    /// <summary>Writes the PDF to <paramref name="path"/>; when it fails, a file already there is left as it was.</summary>
+    public static void Export(string path, IReadOnlyList<Page> pages, string title) =>
+        DollBlueprintAtelier.Services.AtomicFile.Write(path, stream => Export(stream, pages, title));
 
     public static void Export(Stream stream, IReadOnlyList<Page> pages, string title)
     {

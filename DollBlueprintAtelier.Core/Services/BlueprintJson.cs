@@ -47,11 +47,17 @@ public static class BlueprintJson
     public static string Serialize(Blueprint bp) => JsonSerializer.Serialize(bp, Options);
 
     /// <exception cref="BlueprintFormatException">The text is not a design file this version can read.</exception>
-    public static Blueprint Deserialize(string json)
+    public static Blueprint Deserialize(string json) => Deserialize(json, trusted: false);
+
+    /// <param name="trusted">
+    /// Written by this app a moment ago (undo snapshots, copies): read without the checks meant for files from
+    /// elsewhere (number limits, whether it can be drawn), so undo never refuses a state the editor was just in.
+    /// </param>
+    internal static Blueprint Deserialize(string json, bool trusted)
     {
         try
         {
-            return DeserializeCore(json);
+            return DeserializeCore(json, trusted);
         }
         // A file from elsewhere may have a value of the wrong type ("format": 1) or a part set to null: those come up
         // as other exceptions from System.Text.Json or from filling in defaults, and must not end the app.
@@ -63,7 +69,7 @@ public static class BlueprintJson
         }
     }
 
-    private static Blueprint DeserializeCore(string json)
+    private static Blueprint DeserializeCore(string json, bool trusted)
     {
         JsonNode? root;
         try
@@ -80,7 +86,7 @@ public static class BlueprintJson
         }
         if (root is not JsonObject obj)
             throw new BlueprintFormatException("設計データの形式ではありません。");
-        CheckNumbers(obj);
+        if (!trusted) CheckNumbers(obj);
         if (obj["format"]?.GetValue<string>() is string format && format != Blueprint.FormatName)
             throw new BlueprintFormatException($"別のアプリの形式です（format: {format}）。");
 
@@ -101,11 +107,30 @@ public static class BlueprintJson
             bp.SchemaVersion = Blueprint.CurrentSchemaVersion;
             // A file from an earlier version may lack parts added since (e.g. shin and foot): give them defaults
             Proportions.BlueprintGenerator.EnsureParts(bp);
+            bp.Print.Normalize();
+            if (!trusted) CheckDrawable(bp);
             return bp;
         }
         catch (JsonException ex)
         {
             throw new BlueprintFormatException("設計データの内容が読めません: " + ex.Message, ex);
+        }
+    }
+
+    /// <summary>
+    /// Refuses a design the editor cannot draw. Opening it would replace the work in progress with something every
+    /// redraw fails on; kept in the autosave, it would fail every start.
+    /// </summary>
+    private static void CheckDrawable(Blueprint bp)
+    {
+        try
+        {
+            Editing.EditorScene.Build(bp);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IndexOutOfRangeException
+                                       or KeyNotFoundException or NullReferenceException or ArithmeticException)
+        {
+            throw new BlueprintFormatException("設計データの形が壊れていて、表示できません: " + ex.Message, ex);
         }
     }
 
@@ -138,7 +163,7 @@ public static class BlueprintJson
     }
 
     /// <summary>Deep copy through JSON (used for undo snapshots).</summary>
-    public static Blueprint Clone(Blueprint bp) => Deserialize(Serialize(bp));
+    public static Blueprint Clone(Blueprint bp) => Deserialize(Serialize(bp), trusted: true);
 }
 
 public sealed class BlueprintFormatException : Exception

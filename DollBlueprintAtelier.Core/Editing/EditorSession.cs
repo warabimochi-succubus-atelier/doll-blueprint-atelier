@@ -32,7 +32,20 @@ public sealed class EditorSession
     public EditorSession(Blueprint blueprint)
     {
         Blueprint = blueprint;
+        RememberImages();
         Scene = EditorScene.Build(blueprint, _hiddenParts, _lockedParts, _hiddenLabels);
+    }
+
+    /// <summary>
+    /// Every image the design has held since it was opened. Undo snapshots leave the images out (they are large and
+    /// never change), so an undo that brings a draft back takes its image from here: the draft may have been removed
+    /// and its image pruned on saving, or the design replaced (regenerated) since.
+    /// </summary>
+    private readonly Dictionary<string, EmbeddedImage> _knownImages = new();
+
+    private void RememberImages()
+    {
+        foreach (var (id, image) in Blueprint.Images) _knownImages[id] = image;
     }
 
     public Blueprint Blueprint { get; private set; }
@@ -215,6 +228,17 @@ public sealed class EditorSession
         _dragging = null;
         _group = null;
         _undoBeforeDrag = null;
+    }
+
+    /// <summary>
+    /// Ends the drag in progress and puts back what it moved (Esc while dragging). Leaves no redo step behind: the
+    /// cancelled drag is as if it never happened.
+    /// </summary>
+    public void CancelDrag()
+    {
+        bool moved = DragMoved;
+        EndDrag();
+        if (moved) UndoWithoutRedo();
     }
 
     /// <summary>Whether the drag in progress has moved anything yet (a click that only selects has not).</summary>
@@ -424,6 +448,8 @@ public sealed class EditorSession
 
     private void Apply(Handle h, Vec2 world)
     {
+        // A drag may go on far off the drawing (the view panned with the wheel meanwhile): kept where a file can hold it
+        world = new Vec2(DesignLimits.Clamp(world.X), DesignLimits.Clamp(world.Y));
         var bp = Blueprint;
         double y = -world.Y;
         switch (h.Kind)
@@ -449,7 +475,9 @@ public sealed class EditorSession
                 double axis = BlueprintGeometry.AxisAt(bp, c.AxisFrom, c.AxisTo, c.View, py);
                 double viewX = Scene.ViewX(world.X, c.View);
                 double sign = c.Side == ContourSide.Positive ? 1 : -1;
-                p.Offset = Math.Max(MinOffsetMm, sign * (viewX - axis));
+                // The axis is found along the line between two joints: when they sit at almost the same height it runs
+                // nearly flat and the distance from it can come out huge, so it is held within the design's limits
+                p.Offset = Math.Max(MinOffsetMm, DesignLimits.Clamp(sign * (viewX - axis)));
                 break;
             }
             case HandleKind.JointCenter:
@@ -742,7 +770,7 @@ public sealed class EditorSession
         if (JointFit.DiameterFromContours(Blueprint, end) is not { } d || !Blueprint.Joints.TryGetValue(end.Joint, out var j))
             return false;
         PushUndo();
-        j.Diameter = Math.Max(MinDiameterMm, d);
+        j.Diameter = Math.Max(MinDiameterMm, DesignLimits.Clamp(d));
         AfterFit();
         return true;
     }
@@ -826,7 +854,7 @@ public sealed class EditorSession
         new(label, unit, get, v =>
         {
             PushUndo();
-            set(v);
+            set(DesignLimits.Clamp(v)); // a typed 1e9 would make the saved file one the app refuses to open
             IsDirty = true;
             Rebuild();
             RefreshSelection();
@@ -837,8 +865,9 @@ public sealed class EditorSession
     public void Replace(Blueprint bp, bool keepUndo = true)
     {
         if (keepUndo) PushUndo();
-        else { _undo.Clear(); _redo.Clear(); }
+        else { _undo.Clear(); _redo.Clear(); _knownImages.Clear(); }
         Blueprint = bp;
+        RememberImages();
         Selected = null;
         _selection.Clear();
         Rebuild();
@@ -870,6 +899,7 @@ public sealed class EditorSession
         PushUndo();
         string id = "img-" + Guid.NewGuid().ToString("N")[..12];
         Blueprint.Images[id] = image;
+        _knownImages[id] = image;
         foreach (var view in views)
         {
             var u = template.Clone();
@@ -932,7 +962,12 @@ public sealed class EditorSession
         }
         Fitting = null;
         var u = Blueprint.Underlays[f.View];
-        var (pw, _) = UnderlayMath.PlaneSize(u, Blueprint.Images[u.ImageId]);
+        if (!Blueprint.Images.TryGetValue(u.ImageId, out var image))
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+            return "この下書きの画像がファイルに入っていないため、合わせられません。下書きを読み込み直してください。";
+        }
+        var (pw, _) = UnderlayMath.PlaneSize(u, image);
         var before = u.Clone();
         PushUndo();
         try
@@ -956,27 +991,53 @@ public sealed class EditorSession
         : Enumerable.Empty<Vec2>();
 
     private ViewKind? _movingUnderlay;
+    // The state before the move, kept back until the draft first moves: a Shift + click that moves nothing is no undo step
+    private string? _undoBeforeMove;
 
     /// <summary>Starts moving the draft of the view under <paramref name="world"/> (Shift + drag); false when there is none.</summary>
     public bool BeginUnderlayMove(Vec2 world)
     {
         var view = Scene.ViewAt(world.X);
         if (!Blueprint.Underlays.TryGetValue(view, out var u) || !u.Visible) return false;
-        PushUndo();
+        _undoBeforeMove = Snapshot();
         _movingUnderlay = view;
         return true;
     }
 
     public void MoveUnderlayBy(Vec2 worldDelta)
     {
-        if (_movingUnderlay is not { } view) return;
+        if (_movingUnderlay is not { } view || (worldDelta.X == 0 && worldDelta.Y == 0)) return;
+        if (_undoBeforeMove is not null)
+        {
+            PushUndo(_undoBeforeMove);
+            _undoBeforeMove = null;
+        }
         var u = Blueprint.Underlays[view];
-        u.OffsetX += worldDelta.X;
-        u.OffsetY -= worldDelta.Y;
+        u.OffsetX = DesignLimits.Clamp(u.OffsetX + worldDelta.X);
+        u.OffsetY = DesignLimits.Clamp(u.OffsetY - worldDelta.Y);
         AfterUnderlayChange();
     }
 
-    public void EndUnderlayMove() => _movingUnderlay = null;
+    public void EndUnderlayMove()
+    {
+        _movingUnderlay = null;
+        _undoBeforeMove = null;
+    }
+
+    /// <summary>Ends the draft move in progress and puts the draft back where it was (Esc while moving it).</summary>
+    public void CancelUnderlayMove()
+    {
+        bool moved = _movingUnderlay is not null && _undoBeforeMove is null;
+        EndUnderlayMove();
+        if (moved) UndoWithoutRedo();
+    }
+
+    /// <summary>Undo whose step is not offered for redo (a gesture taken back, not an edit undone).</summary>
+    private void UndoWithoutRedo()
+    {
+        Undo();
+        _redo.Pop();
+    }
 
     /// <summary>Scale and position of a view's draft for the numeric panel.</summary>
     public IReadOnlyList<EditableValue> UnderlayValues(ViewKind view)
@@ -995,7 +1056,7 @@ public sealed class EditorSession
         new(label, unit, get, v =>
         {
             PushUndo();
-            set(v);
+            set(DesignLimits.Clamp(v));
             AfterUnderlayChange();
         });
 
@@ -1020,11 +1081,19 @@ public sealed class EditorSession
     private void Swap(Stack<string> from, Stack<string> to)
     {
         if (from.Count == 0) return;
+        // Undo / redo in the middle of a drag (Ctrl+Z with the button held) ends the drag first: it would otherwise go
+        // on moving items of the design just brought back
+        EndDrag();
+        EndUnderlayMove();
         to.Push(Snapshot());
         // Images are not in the snapshots (they are large and never change); keep the current ones
         var images = Blueprint.Images;
-        Blueprint = BlueprintJson.Deserialize(from.Pop());
+        Blueprint = BlueprintJson.Deserialize(from.Pop(), trusted: true);
         Blueprint.Images = images;
+        // A draft coming back brings its image back, even if it was pruned or replaced away since
+        foreach (var u in Blueprint.Underlays.Values)
+            if (!images.ContainsKey(u.ImageId) && _knownImages.TryGetValue(u.ImageId, out var image))
+                images[u.ImageId] = image;
         IsDirty = true;
         Rebuild();
         RefreshSelection();

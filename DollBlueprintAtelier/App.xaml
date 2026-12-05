@@ -1,7 +1,7 @@
 <Application x:Class="DollBlueprintAtelier.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             StartupUri="MainWindow.xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- No StartupUri: App.OnStartup opens the window after checking no other copy of the app is running -->
     <!-- Dark studio theme, following the sister app Doll Iris Atelier (DollIrisGenerator/App.xaml).
          Only the window chrome is dark: the editing canvas stays white drawing paper, and printing is not affected. -->
     <Application.Resources>

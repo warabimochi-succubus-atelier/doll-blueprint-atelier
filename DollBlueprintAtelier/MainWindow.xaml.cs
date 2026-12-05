@@ -33,6 +33,15 @@ public partial class MainWindow : Window
     private static readonly string AutosavePath = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DollBlueprintAtelier", "autosave" + BlueprintJson.FileExtension);
 
+    /// <summary>
+    /// Kept beside the autosave: which file the work belongs to and whether it had unsaved changes, so restored work
+    /// is still asked about before 新規 / 開く / closing replace it, and 上書き保存 still goes to its file.
+    /// </summary>
+    private static readonly string AutosaveStatePath = System.IO.Path.Combine(
+        System.IO.Path.GetDirectoryName(AutosavePath)!, "autosave.state.json");
+
+    private sealed record AutosaveState(string? FilePath, bool Dirty);
+
     private readonly EditorSession _session;
     private string? _filePath;
     private bool _updatingUi;
@@ -42,15 +51,24 @@ public partial class MainWindow : Window
         InitializeComponent();
         WindowSizeStore.Restore(this, PartsSection);
         ShowLogo();
-        CommandBindings.Add(new CommandBinding(UndoCommand, (_, _) => _session!.Undo()));
-        CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => _session!.Redo()));
+        CommandBindings.Add(new CommandBinding(UndoCommand, (_, _) => Undo_Click(this, new RoutedEventArgs())));
+        CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => Redo_Click(this, new RoutedEventArgs())));
         CommandBindings.Add(new CommandBinding(SaveCommand, (_, _) => Save(false)));
         CommandBindings.Add(new CommandBinding(OpenCommand, (_, _) => Open_Click(this, new RoutedEventArgs())));
         CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => { FitView(); Canvas.Focus(); }));
         CommandBindings.Add(new CommandBinding(HelpCommand, (_, _) => ShowHelp()));
         SpacePanKey.Attach(this, Canvas, held => Canvas.PanKeyHeld = held);
 
-        _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create());
+        var restored = LoadAutosave(out var autosaveState, out string? autosaveNotice);
+        _session = new EditorSession(restored ?? BlueprintGenerator.Create());
+        if (restored is not null)
+        {
+            // An autosave from before the state was kept may hold unsaved work: treat it as unsaved
+            _session.IsDirty = autosaveState?.Dirty ?? true;
+            if (autosaveState?.FilePath is { } path && File.Exists(path)) _filePath = path;
+            else if (autosaveState?.FilePath is not null) _session.IsDirty = true; // its file is gone: only the autosave has it
+            if (_session.IsDirty) autosaveNotice ??= "前回の保存していない作業を戻しました。";
+        }
         _session.Changed += (_, _) => RefreshPanel();
         Canvas.Session = _session;
         // One table, one row per part: name, 表示 (shown), 編集 (editable), 集中 (focus on it, D19).
@@ -143,18 +161,48 @@ public partial class MainWindow : Window
         RefreshPanel();
         SyncPartBoxes();
         UpdateTitle();
+        if (autosaveNotice is not null) StatusText.Text = autosaveNotice;
     }
 
-    private static Blueprint? LoadAutosave()
+    /// <summary>
+    /// The work autosaved last time, or null. A broken autosave never blocks starting the app: it is set aside (renamed,
+    /// not deleted) so the next autosave does not overwrite what may still be rescued, and <paramref name="notice"/> says where.
+    /// </summary>
+    private static Blueprint? LoadAutosave(out AutosaveState? state, out string? notice)
     {
+        state = null;
+        notice = null;
+        if (!File.Exists(AutosavePath)) return null;
+        Blueprint bp;
         try
         {
-            return File.Exists(AutosavePath) ? BlueprintJson.Deserialize(File.ReadAllText(AutosavePath)) : null;
+            bp = BlueprintJson.Deserialize(File.ReadAllText(AutosavePath));
         }
         catch (Exception)
         {
-            return null; // a broken autosave must never block starting the app
+            try
+            {
+                string kept = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(AutosavePath)!,
+                    $"autosave-broken-{DateTime.Now:yyyyMMdd-HHmmss}{BlueprintJson.FileExtension}");
+                File.Move(AutosavePath, kept);
+                notice = "前回の自動保存が読めなかったため、新しい設計で始めました。読めなかったファイルは残してあります: " + kept;
+            }
+            catch (Exception)
+            {
+                notice = "前回の自動保存が読めなかったため、新しい設計で始めました。";
+            }
+            return null;
         }
+        try
+        {
+            if (File.Exists(AutosaveStatePath))
+                state = System.Text.Json.JsonSerializer.Deserialize<AutosaveState>(File.ReadAllText(AutosaveStatePath));
+        }
+        catch (Exception)
+        {
+            state = null; // treated as unsaved work, the safe side
+        }
+        return bp;
     }
 
     private void Autosave()
@@ -162,7 +210,10 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AutosavePath)!);
-            File.WriteAllText(AutosavePath, BlueprintJson.Serialize(_session.Blueprint));
+            // Not waiting for the disk: this runs after every drag, and a broken autosave is set aside on the next start
+            AtomicFile.WriteAllText(AutosavePath, BlueprintJson.Serialize(_session.Blueprint), flushToDisk: false);
+            AtomicFile.WriteAllText(AutosaveStatePath,
+                System.Text.Json.JsonSerializer.Serialize(new AutosaveState(_filePath, _session.IsDirty)), flushToDisk: false);
         }
         catch (Exception ex)
         {
@@ -195,14 +246,32 @@ public partial class MainWindow : Window
         bool nothingSelected = _session.Selection.Count == 0;
         SelectionTitle.Foreground = ThemeBrush(nothingSelected ? "TextMuted" : "TextAccent");
         SelectionTitle.FontWeight = nothingSelected ? FontWeights.Normal : FontWeights.SemiBold;
-        SelectionFields.Children.Clear();
-        foreach (var v in _session.SelectedValues())
-            SelectionFields.Children.Add(ValueRow(v, "0.0"));
-        foreach (var a in _session.SelectedActions())
+        // Rebuilt only when its fields change (another kind of item selected); while a point is dragged the panel is
+        // told about every mouse move, and then only the numbers are updated
+        var values = _session.SelectedValues();
+        var actions = _session.SelectedActions();
+        string key = string.Join("\u0001", values.Select(v => v.Label + "|" + v.Unit).Append("#").Concat(actions.Select(a => a.Label)));
+        if (key == _selectionKey)
         {
-            var button = new Button { Content = a.Label, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
-            button.Click += (_, _) => { a.Run(); Autosave(); };
-            SelectionFields.Children.Add(button);
+            for (int i = 0; i < values.Count; i++) _selectionRows[i].Show(values[i]);
+            for (int i = 0; i < actions.Count; i++) _selectionActions[i] = actions[i];
+        }
+        else
+        {
+            _selectionKey = key;
+            _selectionRows.Clear();
+            _selectionActions.Clear();
+            SelectionFields.Children.Clear();
+            foreach (var v in values)
+                SelectionFields.Children.Add(ValueRow(v, "0.0", _selectionRows));
+            for (int i = 0; i < actions.Count; i++)
+            {
+                int index = i;
+                _selectionActions.Add(actions[i]);
+                var button = new Button { Content = actions[i].Label, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+                button.Click += (_, _) => { _selectionActions[index].Run(); Autosave(); };
+                SelectionFields.Children.Add(button);
+            }
         }
         // Shown only while it has something to delete, so the selection box stays short
         DeletePointsButton.Visibility = _session.Selection.Any(Editing.EditorSession.Groupable) ? Visibility.Visible : Visibility.Collapsed;
@@ -211,9 +280,33 @@ public partial class MainWindow : Window
         UpdateTitle();
     }
 
-    /// <summary>Settings of each view's draft (SPEC 5.1), rebuilt when the design changes.</summary>
+    private string? _selectionKey;
+    private readonly List<ValueRowState> _selectionRows = new();
+    private readonly List<EditorAction> _selectionActions = new();
+    private string? _underlayKey;
+    private readonly List<(ViewKind View, ValueRowState Row)> _underlayRows = new();
+
+    /// <summary>
+    /// Settings of each view's draft (SPEC 5.1). Rebuilt when a draft is added, removed, replaced (undo) or its
+    /// display settings change; otherwise (e.g. while a draft is moved) only its numbers are updated.
+    /// </summary>
     private void RefreshUnderlayPanel()
     {
+        string key = string.Join(";", _session.Blueprint.Underlays.OrderBy(kv => kv.Key).Select(kv =>
+            $"{kv.Key}:{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(kv.Value)}:{kv.Value.ImageId}:{kv.Value.Visible}:" +
+            $"{kv.Value.FlipX}:{kv.Value.Opacity.ToString(Inv)}:{kv.Value.IsRectified}:{_session.Blueprint.Images.ContainsKey(kv.Value.ImageId)}"));
+        if (key == _underlayKey)
+        {
+            foreach (var view in _underlayRows.Select(r => r.View).Distinct().ToList())
+            {
+                var values = _session.UnderlayValues(view);
+                var rows = _underlayRows.Where(r => r.View == view).Select(r => r.Row).ToList();
+                for (int i = 0; i < rows.Count && i < values.Count; i++) rows[i].Show(values[i]);
+            }
+            return;
+        }
+        _underlayKey = key;
+        _underlayRows.Clear();
         // Rebuilding while the user drags a slider would drop the drag; the opacity slider never triggers this
         UnderlayPanel.Children.Clear();
         foreach (var view in new[] { ViewKind.Front, ViewKind.Side })
@@ -250,6 +343,7 @@ public partial class MainWindow : Window
                 Canvas.InvalidateVisual();
             };
             slider.PreviewMouseUp += (_, _) => Autosave();
+            slider.PreviewKeyUp += (_, _) => Autosave(); // arrow keys, Home / End
             DockPanel.SetDock(label, Dock.Left);
             opacityRow.Children.Add(label);
             opacityRow.Children.Add(slider);
@@ -279,7 +373,9 @@ public partial class MainWindow : Window
             distRow.Children.Add(distButton);
             box.Children.Add(distRow);
 
-            foreach (var v in _session.UnderlayValues(view)) box.Children.Add(ValueRow(v, "0.####"));
+            var underlayRows = new List<ValueRowState>();
+            foreach (var v in _session.UnderlayValues(view)) box.Children.Add(ValueRow(v, "0.####", underlayRows));
+            _underlayRows.AddRange(underlayRows.Select(r => (view, r)));
 
             var remove = new Button { Content = $"{name}の下書きを外す", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
             remove.Click += (_, _) =>
@@ -366,22 +462,41 @@ public partial class MainWindow : Window
         _help.Show();
     }
 
-    /// <summary>A labeled number box that commits on Enter or when it loses focus.</summary>
-    private DockPanel ValueRow(EditableValue v, string format)
+    /// <summary>A number box of the panel and the value it shows, which a refresh may point at a newer one.</summary>
+    private sealed class ValueRowState(TextBox box, EditableValue value, string format)
+    {
+        public TextBox Box { get; } = box;
+        public EditableValue Value { get; private set; } = value;
+
+        public string Text => Value.Get().ToString(format, Inv);
+
+        /// <summary>Shows <paramref name="value"/>; a box being typed in keeps what is typed until it is committed.</summary>
+        public void Show(EditableValue value)
+        {
+            Value = value;
+            if (!Box.IsKeyboardFocusWithin) Box.Text = Text;
+        }
+    }
+
+    /// <summary>A labeled number box that commits on Enter or when it loses focus; its state goes to <paramref name="rows"/>.</summary>
+    private DockPanel ValueRow(EditableValue v, string format, List<ValueRowState> rows)
     {
         var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
         var unit = new TextBlock { Text = v.Unit, Width = 44, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(unit, Dock.Right);
         var box = new TextBox { Text = v.Get().ToString(format, Inv), Width = 70 };
         DockPanel.SetDock(box, Dock.Right);
+        var state = new ValueRowState(box, v, format);
+        rows.Add(state);
         void Commit()
         {
-            if (TryParse(box.Text, out double value) && Math.Abs(value - v.Get()) > 1e-9)
+            if (TryParse(box.Text, out double value) && Math.Abs(value - state.Value.Get()) > 1e-9)
             {
-                v.Set(value);
+                state.Value.Set(value);
                 Autosave();
             }
-            else box.Text = v.Get().ToString(format, Inv);
+            // What was kept (a value may be held within its limits), also while the box still has the focus
+            box.Text = state.Text;
         }
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
         box.LostFocus += (_, _) => Commit();
@@ -423,8 +538,7 @@ public partial class MainWindow : Window
 
     private static string SelectedTag(ComboBox box) => (string)((ComboBoxItem)box.SelectedItem).Tag;
 
-    private static bool TryParse(string text, out double value) =>
-        double.TryParse(text.Trim().Replace('，', '.').Replace(',', '.'), NumberStyles.Float, Inv, out value);
+    private static bool TryParse(string text, out double value) => NumberInput.TryParse(text, out value);
 
     private void NameBox_LostFocus(object sender, RoutedEventArgs e)
     {
@@ -447,7 +561,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"頭身は {BlueprintGenerator.MinHeadsTall}〜{BlueprintGenerator.MaxHeadsTall} の数値で入力してください。", "骨組みを再生成");
             return;
         }
-        if (MessageBox.Show(this, "基準線・関節・輪郭を初期値で作り直します。手で調整した内容は消えます（元に戻すで取り消せます）。よろしいですか？",
+        if (MessageBox.Show(this, "基準線・関節・輪郭を初期値で作り直します。手で調整した内容は消えます（元に戻すで取り消せます）。下書きはそのまま残ります。よろしいですか？",
                 "骨組みを再生成", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return;
 
@@ -455,6 +569,9 @@ public partial class MainWindow : Window
         var bp = BlueprintGenerator.Create(height, heads);
         bp.Meta = old.Meta;
         bp.Print = old.Print;
+        // The drafts are what the new skeleton is fitted to: they stay
+        bp.Underlays = old.Underlays;
+        bp.Images = old.Images;
         _session.Replace(bp);
         _session.IsDirty = true;
         FitView();
@@ -535,7 +652,7 @@ public partial class MainWindow : Window
         {
             _session.PruneImages();
             _session.Blueprint.Meta.UpdatedAt = DateTimeOffset.Now;
-            File.WriteAllText(path, BlueprintJson.Serialize(_session.Blueprint));
+            AtomicFile.WriteAllText(path, BlueprintJson.Serialize(_session.Blueprint));
             _filePath = path;
             _session.IsDirty = false;
             Autosave();
@@ -599,10 +716,22 @@ public partial class MainWindow : Window
             var pages = OutputDocument.ForParts(_session.Blueprint, parts);
             string dir = System.IO.Path.GetDirectoryName(dlg.FileName)!;
             string stem = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName);
-            // One file per page: name_p1.svg, name_p2.svg, …
+            // One page: the file as named. More: one file per page, name_p1.svg, name_p2.svg, … (the dialog only asked
+            // about name.svg, so ask here before replacing any of those)
+            var files = pages.Count == 1
+                ? new[] { dlg.FileName }
+                : Enumerable.Range(1, pages.Count).Select(i => System.IO.Path.Combine(dir, $"{stem}_p{i}.svg")).ToArray();
+            var existing = pages.Count == 1 ? new List<string>() : files.Where(File.Exists).ToList();
+            if (existing.Count > 0 && MessageBox.Show(this,
+                    $"{pages.Count} ページを {stem}_p1.svg〜{stem}_p{pages.Count}.svg に書き出します。次のファイルは上書きされます。よろしいですか？\n\n" +
+                    string.Join("\n", existing.Select(System.IO.Path.GetFileName)),
+                    "SVG を出力", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                return;
             for (int i = 0; i < pages.Count; i++)
-                File.WriteAllText(System.IO.Path.Combine(dir, $"{stem}_p{i + 1}.svg"), SvgWriter.Write(pages[i]));
-            StatusText.Text = $"SVG を出力しました（{pages.Count} ファイル）: {dir}";
+                AtomicFile.WriteAllText(files[i], SvgWriter.Write(pages[i]));
+            StatusText.Text = pages.Count == 1
+                ? "SVG を出力しました: " + dlg.FileName
+                : $"SVG を出力しました（{pages.Count} ファイル: {stem}_p1.svg〜）: {dir}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {

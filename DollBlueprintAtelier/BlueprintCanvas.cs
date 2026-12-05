@@ -311,16 +311,8 @@ public sealed class BlueprintCanvas : FrameworkElement
     private void DrawUnderlay(DrawingContext dc, UnderlayView v)
     {
         if (_session is null || !_session.Blueprint.Images.TryGetValue(v.ImageId, out var image)) return;
-        System.Windows.Media.Imaging.BitmapSource bmp;
-        try
-        {
-            bmp = UnderlayImages.CachedPlane(image, v.Underlay);
-        }
-        catch (Exception ex) when (ex is NotSupportedException or ArgumentException or FormatException or InvalidOperationException
-                                       or OverflowException or OutOfMemoryException or System.IO.IOException)
-        {
-            return; // a broken or oversized image must not stop the editor from drawing
-        }
+        // A broken or oversized image must not stop the editor from drawing
+        if (UnderlayImages.CachedPlane(image, v.Underlay) is not { } bmp) return;
         // Drawn in world mm through the view's matrix, so it turns and mirrors with the outlines
         var rect = new Rect(v.WorldRect.X, v.WorldRect.Y, v.WorldRect.Width, v.WorldRect.Height);
         dc.PushTransform(new MatrixTransform(WorldToScreen()));
@@ -692,6 +684,63 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
 
     /// <summary>
+    /// The mouse was taken away mid-gesture (Alt+Tab, another window, a dialog): the mouse-up will never come, so the
+    /// gesture ends here as if the button had been let go. Otherwise the point, the draft or the view would keep
+    /// following the cursor with no button held. After a normal mouse-up the state is already cleared and this does
+    /// nothing.
+    /// </summary>
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_panStart is not null)
+        {
+            _panStart = null;
+            Cursor = _panKeyHeld ? Cursors.SizeAll : Cursors.Arrow;
+        }
+        if (_movingUnderlayFrom is not null)
+        {
+            _movingUnderlayFrom = null;
+            _session?.EndUnderlayMove();
+            DragCompleted?.Invoke(this, EventArgs.Empty);
+        }
+        if (_boxStart is not null)
+        {
+            _boxStart = null; // a box not finished selects nothing
+            InvalidateVisual();
+        }
+        if (_dragging)
+        {
+            _dragging = false;
+            bool moved = _session?.DragMoved == true;
+            _session?.EndDrag();
+            if (moved) DragCompleted?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Esc while a point or a draft is being dragged: it goes back to where the drag began and the drag ends (the
+    /// button may still be held; moving the mouse then changes nothing). Returns false when nothing was being dragged.
+    /// </summary>
+    private bool CancelGesture()
+    {
+        if (_session is null) return false;
+        if (_dragging)
+        {
+            _dragging = false;
+            _session.CancelDrag();
+        }
+        else if (_movingUnderlayFrom is not null)
+        {
+            _movingUnderlayFrom = null;
+            _session.CancelUnderlayMove();
+        }
+        else return false;
+        ReleaseMouseCapture();
+        Notice?.Invoke(this, "ドラッグを取り消しました。");
+        return true;
+    }
+
+    /// <summary>
     /// Selects the handle under <paramref name="pos"/> and shows its actions (the panel's buttons, e.g. fitting a joint
     /// and a part's outline to each other) as a menu. Nothing happens when there is no handle or it has no actions.
     /// </summary>
@@ -740,7 +789,11 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && _session?.Fitting is not null)
+        if (e.Key == Key.Escape && CancelGesture())
+        {
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && _session?.Fitting is not null)
         {
             _session.CancelFit();
             e.Handled = true;

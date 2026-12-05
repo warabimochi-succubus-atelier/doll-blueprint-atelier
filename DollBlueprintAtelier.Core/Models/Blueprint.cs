@@ -133,10 +133,38 @@ public enum PaperKind { A4, A3, Letter }
 
 public enum PaperOrientation { Auto, Portrait, Landscape }
 
+/// <summary>Limits shared by editing and reading a design.</summary>
+public static class DesignLimits
+{
+    /// <summary>
+    /// Largest absolute value (mm, or mm per pixel for a draft's scale) editing may put into the design: 100 m, far
+    /// beyond any doll, and a tenth of what a design file may hold (<see cref="Services.BlueprintJson.MaxAbsNumber"/>),
+    /// so whatever is typed, dragged or fitted still saves as a file the app can open again.
+    /// </summary>
+    public const double MaxValue = 100_000;
+
+    public static double Clamp(double v) => double.IsNaN(v) ? 0 : Math.Clamp(v, -MaxValue, MaxValue);
+}
+
 public sealed class PrintSettings
 {
     public PaperKind Paper { get; set; } = PaperKind.A4;
     public PaperOrientation Orientation { get; set; } = PaperOrientation.Auto;
     public double MarginMm { get; set; } = 10;
     public double OverlapMm { get; set; } = 10;
+
+    /// <summary>Range kept for <see cref="MarginMm"/> and <see cref="OverlapMm"/> (the app has no box for them; a file may).</summary>
+    public const double MaxMarginMm = 30, MaxOverlapMm = 30;
+
+    /// <summary>
+    /// Puts values a file from elsewhere may hold back into range: a negative glue strip would leave gaps between
+    /// tiled pages, a paper size number the app does not know would fail only when printing.
+    /// </summary>
+    public void Normalize()
+    {
+        if (!Enum.IsDefined(Paper)) Paper = PaperKind.A4;
+        if (!Enum.IsDefined(Orientation)) Orientation = PaperOrientation.Auto;
+        MarginMm = Math.Clamp(MarginMm, 0, MaxMarginMm);
+        OverlapMm = Math.Clamp(OverlapMm, 0, MaxOverlapMm);
+    }
 }

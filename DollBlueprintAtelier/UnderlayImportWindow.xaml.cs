@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using DollBlueprintAtelier.Geometry;
@@ -12,7 +11,6 @@ namespace DollBlueprintAtelier;
 /// </summary>
 public partial class UnderlayImportWindow : Window
 {
-    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private readonly EmbeddedImage _image;
     private int _rotation;
 
@@ -75,8 +73,8 @@ public partial class UnderlayImportWindow : Window
             MessageText.Text = $"角をあと {4 - Picker.Corners.Count} つクリックしてください（左上→右上→右下→左下）。";
             return null;
         }
-        if (!double.TryParse(RectWidthBox.Text, NumberStyles.Float, Inv, out double w) || w <= 0 ||
-            !double.TryParse(RectHeightBox.Text, NumberStyles.Float, Inv, out double h) || h <= 0)
+        if (!NumberInput.TryParse(RectWidthBox.Text, out double w) || w <= 0 ||
+            !NumberInput.TryParse(RectHeightBox.Text, out double h) || h <= 0)
         {
             MessageText.Text = "長方形の幅と高さを mm の数値で入力してください。";
             return null;
