@@ -23,6 +23,7 @@ public partial class UnderlayImportWindow : Window
         FileNameText.Text = $"{image.FileName}（{image.PixelWidth} × {image.PixelHeight} px）";
         RectPresetBox.SelectedIndex = 0;
         Picker.CornersChanged += (_, _) => { MessageText.Text = ""; PreviewImage.Source = null; };
+        SpacePanKey.Attach(this, Picker, held => Picker.PanKeyHeld = held);
         ShowRotated();
     }
 

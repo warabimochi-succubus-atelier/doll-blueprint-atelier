@@ -48,6 +48,7 @@ public partial class MainWindow : Window
         CommandBindings.Add(new CommandBinding(OpenCommand, (_, _) => Open_Click(this, new RoutedEventArgs())));
         CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => { FitView(); Canvas.Focus(); }));
         CommandBindings.Add(new CommandBinding(HelpCommand, (_, _) => ShowHelp()));
+        SpacePanKey.Attach(this, Canvas, held => Canvas.PanKeyHeld = held);
 
         _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create());
         _session.Changed += (_, _) => RefreshPanel();
