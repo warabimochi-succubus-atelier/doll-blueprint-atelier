@@ -1,5 +1,7 @@
 # Doll Blueprint Atelier (球体関節人形の設計図・型紙ツール)
 
+![Doll Blueprint Atelier のデスクトップ版。左に正面図と側面図（下に足裏の図）、右に「パーツの表示と編集」のパネルが並ぶ画面](docs/images/screenshot-desktop.png)
+
 ## Overview (English)
 
 **Doll Blueprint Atelier** is a Windows desktop app (WPF / .NET 10) for designing the front and side blueprints of a ball-jointed doll (BJD) and printing actual-size templates of each part, for sculpting the original by hand in stone clay or similar materials.
