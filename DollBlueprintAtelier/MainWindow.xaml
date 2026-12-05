@@ -72,7 +72,7 @@
                                 </StackPanel>
                             </GroupBox>
 
-                            <Expander Style="{StaticResource FoldSection}" Header="パーツの表示と編集" IsExpanded="True">
+                            <Expander x:Name="PartsSection" Style="{StaticResource FoldSection}" Header="パーツの表示と編集" IsExpanded="True">
                                 <StackPanel>
                                     <!-- One row per part: name | 表示 | 編集 | 集中 (rows are built in code) -->
                                     <Grid x:Name="PartVisibilityPanel">
@@ -93,7 +93,7 @@
                                 </StackPanel>
                             </Expander>
 
-                            <Expander Style="{StaticResource FoldSection}" Header="操作のしかた" IsExpanded="True">
+                            <Expander x:Name="HelpSection" Style="{StaticResource FoldSection}" Header="操作のしかた" IsExpanded="True">
                                 <StackPanel>
                                 <TextBlock Style="{StaticResource Hint}" Margin="0" LineHeight="19">
                                     <Run Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" Text="点を動かす" /><LineBreak />

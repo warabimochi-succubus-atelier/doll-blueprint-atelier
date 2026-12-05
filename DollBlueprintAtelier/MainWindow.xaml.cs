@@ -36,7 +36,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        WindowSizeStore.Restore(this);
+        WindowSizeStore.Restore(this, PartsSection, HelpSection);
         ShowLogo();
         CommandBindings.Add(new CommandBinding(UndoCommand, (_, _) => _session!.Undo()));
         CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => _session!.Redo()));
@@ -270,11 +270,10 @@ public partial class MainWindow : Window
             var remove = new Button { Content = $"{name}の下書きを外す", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
             remove.Click += (_, _) =>
             {
-                if (MessageBox.Show(this, $"{name}の下書きを外します（元に戻すで取り消せます）。よろしいですか？",
-                        $"{name}の下書きを外す", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
-                    return;
+                // No confirmation: it can be undone, and the status bar says how
                 _session.RemoveUnderlay(view);
                 Autosave();
+                StatusText.Text = $"{name}の下書きを外しました（元に戻す／Ctrl+Z で戻せます）。";
             };
             box.Children.Add(remove);
             UnderlayPanel.Children.Add(box);
@@ -604,14 +603,8 @@ public partial class MainWindow : Window
     /// <summary>Turns the view a quarter turn, e.g. the palm fingers up (twice) or the sole toes up (once to the right).</summary>
     private void RotateView(bool clockwise)
     {
+        // The badge at the top right of the canvas says how the view is turned; the status bar keeps its message
         Canvas.Rotate(clockwise);
-        StatusText.Text = Canvas.Rotation switch
-        {
-            0 => "元の向きに戻しました。",
-            90 => "右に 90° 回して表示しています（足裏はつま先が上）。",
-            180 => "半回転して表示しています（手のひらは指先が上）。",
-            _ => "左に 90° 回して表示しています。",
-        } + (Canvas.Rotation == 0 ? "" : "画面だけで、設計や印刷はそのままです。");
         Canvas.Focus();
     }
 
@@ -624,7 +617,7 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!ConfirmDiscard()) e.Cancel = true;
-        else WindowSizeStore.Save(this);
+        else WindowSizeStore.Save(this, PartsSection, HelpSection);
         base.OnClosing(e);
     }
 
@@ -661,8 +654,8 @@ public partial class MainWindow : Window
 
     private void Mirror_Changed(object sender, RoutedEventArgs e)
     {
+        // Said by the badge at the top right of the canvas, as for turning
         Canvas.Mirror = MirrorBox.IsChecked == true;
-        StatusText.Text = Canvas.Mirror ? "左右反転して表示しています（画面だけ。設計や印刷はそのままです）。" : "";
         Canvas.Focus();
     }
 
