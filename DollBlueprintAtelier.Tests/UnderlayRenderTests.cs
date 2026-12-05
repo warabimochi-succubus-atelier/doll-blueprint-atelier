@@ -154,4 +154,31 @@ public class UnderlayRenderTests
             w.Close();
         });
     }
+
+    /// <summary>
+    /// A design file from elsewhere may embed a small PNG that expands to a huge image: it is refused from its header,
+    /// before the pixels are allocated.
+    /// </summary>
+    [Fact]
+    public void Oversized_embedded_image_is_refused_before_decoding()
+    {
+        RunSta(() =>
+        {
+            int w = UnderlayImages.MaxEmbeddedLongSide + 1;
+            var bmp = BitmapSource.Create(w, 1, 96, 96, PixelFormats.Gray8, null, new byte[w], w);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            using var ms = new MemoryStream();
+            enc.Save(ms);
+            var image = new EmbeddedImage { MediaType = "image/png", Data = Convert.ToBase64String(ms.ToArray()) };
+            Assert.Throws<NotSupportedException>(() => UnderlayImages.Decode(image));
+        });
+    }
+
+    [Fact]
+    public void Pixel_buffer_size_that_would_overflow_is_refused()
+    {
+        Assert.Throws<ArgumentException>(() => PixelImage.ByteCount(50000, 50000));
+        Assert.Equal(16, PixelImage.ByteCount(2, 2));
+    }
 }

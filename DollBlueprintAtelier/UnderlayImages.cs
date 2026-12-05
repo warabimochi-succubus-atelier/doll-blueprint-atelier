@@ -14,6 +14,12 @@ namespace DollBlueprintAtelier;
 public static class UnderlayImages
 {
     public const int MaxLongSide = 3000;
+
+    /// <summary>
+    /// Largest embedded image (long side, px) <see cref="Decode"/> accepts. The app itself stores at most
+    /// <see cref="MaxLongSide"/>; a file from elsewhere could hold a small PNG that expands to gigabytes.
+    /// </summary>
+    public const int MaxEmbeddedLongSide = 6000;
     public const string FileFilter = "画像 (*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.webp;*.heic)|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.webp;*.heic|すべてのファイル|*.*";
 
     /// <summary>
@@ -89,12 +95,26 @@ public static class UnderlayImages
         return t is null ? bmp : new TransformedBitmap(bmp, t);
     }
 
+    /// <exception cref="NotSupportedException">The image is larger than <see cref="MaxEmbeddedLongSide"/>.</exception>
     public static BitmapSource Decode(EmbeddedImage image)
     {
+        byte[] bytes = Convert.FromBase64String(image.Data);
+
+        // Read only the header first, so an oversized image is refused before its pixels are allocated
+        using (var header = new MemoryStream(bytes, writable: false))
+        {
+            var probe = BitmapDecoder.Create(header, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            if (probe.Frames.Count == 0) throw new NotSupportedException("画像が空です。");
+            var f = probe.Frames[0];
+            if (f.PixelWidth <= 0 || f.PixelHeight <= 0 ||
+                Math.Max(f.PixelWidth, f.PixelHeight) > MaxEmbeddedLongSide)
+                throw new NotSupportedException($"下書きの画像が大きすぎます（{f.PixelWidth} × {f.PixelHeight} px）。");
+        }
+
         var bi = new BitmapImage();
         bi.BeginInit();
         bi.CacheOption = BitmapCacheOption.OnLoad;
-        bi.StreamSource = new MemoryStream(Convert.FromBase64String(image.Data));
+        bi.StreamSource = new MemoryStream(bytes, writable: false);
         bi.EndInit();
         bi.Freeze();
         return bi;
@@ -103,7 +123,7 @@ public static class UnderlayImages
     public static PixelImage ToPixels(BitmapSource src)
     {
         var bgra = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
-        var px = new byte[bgra.PixelWidth * bgra.PixelHeight * 4];
+        var px = new byte[PixelImage.ByteCount(bgra.PixelWidth, bgra.PixelHeight)];
         bgra.CopyPixels(px, bgra.PixelWidth * 4, 0);
         return new PixelImage(bgra.PixelWidth, bgra.PixelHeight, px);
     }

@@ -16,6 +16,12 @@ public static class BlueprintJson
 
     public static readonly JsonSerializerOptions Options = CreateOptions();
 
+    /// <summary>
+    /// <see cref="Options"/> for reading, which also refuses null where the model has no null (e.g. "params": null),
+    /// so a broken file stops here instead of failing later while drawing.
+    /// </summary>
+    private static readonly JsonSerializerOptions ReadOptions = new(Options) { RespectNullableAnnotations = true };
+
     private static JsonSerializerOptions CreateOptions()
     {
         var o = new JsonSerializerOptions
@@ -35,6 +41,22 @@ public static class BlueprintJson
 
     /// <exception cref="BlueprintFormatException">The text is not a design file this version can read.</exception>
     public static Blueprint Deserialize(string json)
+    {
+        try
+        {
+            return DeserializeCore(json);
+        }
+        // A file from elsewhere may have a value of the wrong type ("format": 1) or a part set to null: those come up
+        // as other exceptions from System.Text.Json or from filling in defaults, and must not end the app.
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException or NotSupportedException
+                                       or ArgumentException or NullReferenceException or InvalidCastException
+                                       or OverflowException or IndexOutOfRangeException)
+        {
+            throw new BlueprintFormatException("設計データの内容が読めません: " + ex.Message, ex);
+        }
+    }
+
+    private static Blueprint DeserializeCore(string json)
     {
         JsonNode? root;
         try
@@ -62,7 +84,12 @@ public static class BlueprintJson
 
         try
         {
-            var bp = obj.Deserialize<Blueprint>(Options) ?? throw new BlueprintFormatException("設計データが空です。");
+            var bp = obj.Deserialize<Blueprint>(ReadOptions) ?? throw new BlueprintFormatException("設計データが空です。");
+            // Null inside collections is not covered by RespectNullableAnnotations
+            if (bp.Joints.Values.Any(j => j is null) || bp.Underlays.Values.Any(u => u is null) ||
+                bp.Images.Values.Any(i => i is null) ||
+                bp.Contours.Values.Any(c => c is null || c.Points.Any(p => p is null)))
+                throw new BlueprintFormatException("設計データに空の項目があります。");
             bp.SchemaVersion = Blueprint.CurrentSchemaVersion;
             // A file from an earlier version may lack parts added since (e.g. shin and foot): give them defaults
             Proportions.BlueprintGenerator.EnsureParts(bp);

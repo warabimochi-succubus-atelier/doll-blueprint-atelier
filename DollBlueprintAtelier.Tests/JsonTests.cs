@@ -65,4 +65,30 @@ public class JsonTests
         var ex = Assert.Throws<BlueprintFormatException>(() => BlueprintJson.Deserialize(json));
         Assert.Contains("新しい版", ex.Message);
     }
+
+    /// <summary>A file from elsewhere with a wrong type or a missing part gives a message, not a crash.</summary>
+    [Theory]
+    [InlineData("format", "1")]
+    [InlineData("schemaVersion", "\"x\"")]
+    [InlineData("params", "null")]
+    [InlineData("meta", "null")]
+    [InlineData("contours", "null")]
+    [InlineData("joints", "[]")]
+    [InlineData("images", "{\"a\": null}")]
+    [InlineData("underlays", "{\"front\": null}")]
+    public void Broken_values_are_refused_with_a_message(string key, string value)
+    {
+        var json = JsonNode.Parse(BlueprintJson.Serialize(BlueprintGenerator.Create(420, 6.5)))!.AsObject();
+        json[key] = JsonNode.Parse(value);
+        Assert.Throws<BlueprintFormatException>(() => BlueprintJson.Deserialize(json.ToJsonString()));
+    }
+
+    [Fact]
+    public void Null_control_point_is_refused_with_a_message()
+    {
+        var json = JsonNode.Parse(BlueprintJson.Serialize(BlueprintGenerator.Create(420, 6.5)))!.AsObject();
+        var contour = json["contours"]!.AsObject().First().Value!.AsObject();
+        contour["points"]!.AsArray().Add(null);
+        Assert.Throws<BlueprintFormatException>(() => BlueprintJson.Deserialize(json.ToJsonString()));
+    }
 }
