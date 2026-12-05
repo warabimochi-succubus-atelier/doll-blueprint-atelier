@@ -33,6 +33,8 @@
 
 ## 使い方
 
+詳しい使い方は [USER_MANUAL.md](USER_MANUAL.md) にあります（リリースの zip にも入ります）。
+
 1. アプリを起動し、右のパネルの「設計」タブで全高（mm）と頭身を入れて「骨組みを再生成」
 2. 青い丸（輪郭の制御点）をドラッグして各パーツの形を整える（「パーツの表示と編集」で、編集しないパーツをロックしたり隠したりできる）。2 本指スワイプ（ホイール）か、スペース＋左ドラッグ（右ドラッグ・中ドラッグでも）で表示を移動、ピンチ（Ctrl＋ホイール）で拡大できる。基準線（左端の三角）や関節（四角）も動かせる。操作とショートカットの一覧はツールバーの「？」（F1）
 3. 「印刷」でパーツを選び、「PDF を出力…」で型紙を保存して、下の注意に従って印刷する
@@ -70,7 +72,7 @@ dotnet test DollBlueprintAtelier.Tests
 
 ### リリース
 
-`DollBlueprintAtelier/DollBlueprintAtelier.csproj` の `<Version>` と同じタグを push すると、GitHub Actions が .NET 不要の exe を作り、`DollBlueprintAtelier-<タグ>-win-x64.zip` を GitHub Release に添付します（0.x はプレリリース）。zip には利用者向けの [docs/README_DIST.md](docs/README_DIST.md) が README.md として入ります。
+`DollBlueprintAtelier/DollBlueprintAtelier.csproj` の `<Version>` と同じタグを push すると、GitHub Actions が .NET 不要の exe を作り、`DollBlueprintAtelier-<タグ>-win-x64.zip` を GitHub Release に添付します。`v0.2.0-beta` のように `-` の後に続きのあるタグはプレリリース、`v0.1.0` のような普通のタグは通常のリリース（Latest）になり、リリースノートは前のタグからのプルリクエストで作られます。タグと `<Version>` が一致しないときは失敗します。zip には exe と、利用者向けの [docs/README_DIST.md](docs/README_DIST.md)（`README.md` として）、[USER_MANUAL.md](USER_MANUAL.md)、[LICENSE](LICENSE)、[NOTICE.md](NOTICE.md) が入ります。文書はリポジトリと同じ配置にするので、文書の間のリンクは zip の中でもつながります（`DistributionDocsTests` で確かめています）。
 
 ```powershell
 git tag v0.1.0
@@ -88,3 +90,7 @@ git push origin v0.1.0
 ## 参考画像について
 
 ネット上の設計図などの参考画像は他者の著作物のため、リポジトリには含めません。手元で使う場合は `references/` フォルダに置いてください（`.gitignore` で除外します）。
+
+## ライセンス
+
+[MIT License](LICENSE) のもとで公開しています。ただし、ロゴとアイコンは対象外です。詳しくは [NOTICE.md](NOTICE.md) を参照してください。
