@@ -68,19 +68,29 @@ public static class SheetComposer
         };
     }
 
+    /// <summary>Most pages one output may have; a design needing more is refused instead of filling the memory.</summary>
+    public const int MaxPages = 500;
+
     /// <summary>Pages needed along one direction: each further page adds (area − overlap).</summary>
+    /// <exception cref="ArgumentException">The overlap leaves no room, or more than <see cref="MaxPages"/> pages.</exception>
     public static int Count(double content, double area, double overlap)
     {
         if (content <= area + 1e-9) return 1;
         double step = area - overlap;
         if (step <= 1) throw new ArgumentException("のりしろが用紙に対して大きすぎます。");
-        return 1 + (int)Math.Ceiling((content - area) / step - 1e-9);
+        double n = 1 + Math.Ceiling((content - area) / step - 1e-9);
+        if (!(n <= MaxPages)) throw TooManyPages();
+        return (int)n;
     }
+
+    private static ArgumentException TooManyPages() =>
+        new($"印刷するページが多すぎます（{MaxPages} ページまで）。パーツの大きさや用紙の設定を確かめてください。");
 
     public static List<Page> Compose(IReadOnlyList<SheetSpec> sheets, PrintSettings print, DocumentInfo info)
     {
         var plans = sheets.Select(s => Plan(s, print)).ToList();
-        int total = plans.Sum(p => p.Count);
+        long total = plans.Sum(p => (long)p.Count);
+        if (total > MaxPages) throw TooManyPages();
         var pages = new List<Page>();
         int pageNo = 0;
         for (int i = 0; i < sheets.Count; i++)
@@ -88,7 +98,7 @@ public static class SheetComposer
             var plan = plans[i];
             for (int r = 0; r < plan.Rows; r++)
                 for (int c = 0; c < plan.Columns; c++)
-                    pages.Add(ComposeTile(sheets[i], plan, r, c, print, info, ++pageNo, total));
+                    pages.Add(ComposeTile(sheets[i], plan, r, c, print, info, ++pageNo, (int)total));
         }
         return pages;
     }

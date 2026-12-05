@@ -107,4 +107,12 @@ public class SheetTests
         while (d is not null && !File.Exists(Path.Combine(d.FullName, "global.json"))) d = d.Parent;
         return d?.FullName ?? throw new InvalidOperationException("repository root not found");
     }
+
+    [Fact]
+    public void Too_many_pages_are_refused()
+    {
+        Assert.Throws<ArgumentException>(() => SheetComposer.Count(1e9, 178, 10));
+        Assert.Throws<ArgumentException>(() => SheetComposer.Count(1e300, 178, 10));
+        Assert.Equal(SheetComposer.MaxPages, SheetComposer.Count(178 + 168.0 * (SheetComposer.MaxPages - 1), 178, 10));
+    }
 }
