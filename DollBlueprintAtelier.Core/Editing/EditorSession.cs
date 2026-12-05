@@ -230,6 +230,17 @@ public sealed class EditorSession
         _undoBeforeDrag = null;
     }
 
+    /// <summary>
+    /// Ends the drag in progress and puts back what it moved (Esc while dragging). Leaves no redo step behind: the
+    /// cancelled drag is as if it never happened.
+    /// </summary>
+    public void CancelDrag()
+    {
+        bool moved = DragMoved;
+        EndDrag();
+        if (moved) UndoWithoutRedo();
+    }
+
     /// <summary>Whether the drag in progress has moved anything yet (a click that only selects has not).</summary>
     public bool DragMoved => _dragging is not null && _undoBeforeDrag is null;
 
@@ -1009,6 +1020,21 @@ public sealed class EditorSession
         _undoBeforeMove = null;
     }
 
+    /// <summary>Ends the draft move in progress and puts the draft back where it was (Esc while moving it).</summary>
+    public void CancelUnderlayMove()
+    {
+        bool moved = _movingUnderlay is not null && _undoBeforeMove is null;
+        EndUnderlayMove();
+        if (moved) UndoWithoutRedo();
+    }
+
+    /// <summary>Undo whose step is not offered for redo (a gesture taken back, not an edit undone).</summary>
+    private void UndoWithoutRedo()
+    {
+        Undo();
+        _redo.Pop();
+    }
+
     /// <summary>Scale and position of a view's draft for the numeric panel.</summary>
     public IReadOnlyList<EditableValue> UnderlayValues(ViewKind view)
     {
@@ -1051,6 +1077,10 @@ public sealed class EditorSession
     private void Swap(Stack<string> from, Stack<string> to)
     {
         if (from.Count == 0) return;
+        // Undo / redo in the middle of a drag (Ctrl+Z with the button held) ends the drag first: it would otherwise go
+        // on moving items of the design just brought back
+        EndDrag();
+        EndUnderlayMove();
         to.Push(Snapshot());
         // Images are not in the snapshots (they are large and never change); keep the current ones
         var images = Blueprint.Images;

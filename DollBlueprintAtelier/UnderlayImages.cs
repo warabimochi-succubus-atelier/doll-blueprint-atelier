@@ -160,17 +160,29 @@ public static class UnderlayImages
         return ToBitmap(pixels);
     }
 
-    private static readonly Dictionary<string, BitmapSource> Cache = new();
+    // null: the image could not be read, remembered so it is not decoded again on every frame
+    private static readonly Dictionary<string, BitmapSource?> Cache = new();
 
-    /// <summary><see cref="Plane"/>, kept while its inputs stay the same (straightening takes a moment).</summary>
-    public static BitmapSource CachedPlane(EmbeddedImage image, Underlay u)
+    /// <summary>
+    /// <see cref="Plane"/>, kept while its inputs stay the same (straightening takes a moment); null when the image
+    /// is broken or too large, which is also kept, so a broken draft costs one try instead of one per redraw.
+    /// </summary>
+    public static BitmapSource? CachedPlane(EmbeddedImage image, Underlay u)
     {
         string key = $"{u.ImageId}|{u.Rotation}|{u.RectWidthMm}|{u.RectHeightMm}|" +
                      (u.Corners is null ? "-" : string.Join(";", u.Corners.Select(c => $"{c.X:0.##},{c.Y:0.##}")));
         if (!Cache.TryGetValue(key, out var bmp))
         {
             if (Cache.Count > 8) Cache.Clear();
-            bmp = Plane(image, u);
+            try
+            {
+                bmp = Plane(image, u);
+            }
+            catch (Exception ex) when (ex is NotSupportedException or ArgumentException or FormatException or InvalidOperationException
+                                           or OverflowException or OutOfMemoryException or IOException)
+            {
+                bmp = null;
+            }
             Cache[key] = bmp;
         }
         return bmp;

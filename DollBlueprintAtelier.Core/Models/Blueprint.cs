@@ -139,4 +139,19 @@ public sealed class PrintSettings
     public PaperOrientation Orientation { get; set; } = PaperOrientation.Auto;
     public double MarginMm { get; set; } = 10;
     public double OverlapMm { get; set; } = 10;
+
+    /// <summary>Range kept for <see cref="MarginMm"/> and <see cref="OverlapMm"/> (the app has no box for them; a file may).</summary>
+    public const double MaxMarginMm = 30, MaxOverlapMm = 30;
+
+    /// <summary>
+    /// Puts values a file from elsewhere may hold back into range: a negative glue strip would leave gaps between
+    /// tiled pages, a paper size number the app does not know would fail only when printing.
+    /// </summary>
+    public void Normalize()
+    {
+        if (!Enum.IsDefined(Paper)) Paper = PaperKind.A4;
+        if (!Enum.IsDefined(Orientation)) Orientation = PaperOrientation.Auto;
+        MarginMm = Math.Clamp(MarginMm, 0, MaxMarginMm);
+        OverlapMm = Math.Clamp(OverlapMm, 0, MaxOverlapMm);
+    }
 }

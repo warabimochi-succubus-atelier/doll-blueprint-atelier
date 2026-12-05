@@ -177,6 +177,18 @@ public sealed class CornerPicker : FrameworkElement
         if (_panKeyHeld) Cursor = Cursors.SizeAll;
     }
 
+    /// <summary>
+    /// The mouse was taken away mid-drag (Alt+Tab, another window): the mouse-up will never come, so the drag or pan
+    /// ends here, or the corner / view would keep following the cursor with no button held.
+    /// </summary>
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _panStart = null;
+        _dragIndex = -1;
+        Cursor = _panKeyHeld ? Cursors.SizeAll : Cursors.Arrow;
+    }
+
     /// <summary>Same as the editor: wheel / two-finger swipe pans, Ctrl+wheel / pinch zooms.</summary>
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {

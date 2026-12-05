@@ -210,8 +210,10 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AutosavePath)!);
-            AtomicFile.WriteAllText(AutosavePath, BlueprintJson.Serialize(_session.Blueprint));
-            AtomicFile.WriteAllText(AutosaveStatePath, System.Text.Json.JsonSerializer.Serialize(new AutosaveState(_filePath, _session.IsDirty)));
+            // Not waiting for the disk: this runs after every drag, and a broken autosave is set aside on the next start
+            AtomicFile.WriteAllText(AutosavePath, BlueprintJson.Serialize(_session.Blueprint), flushToDisk: false);
+            AtomicFile.WriteAllText(AutosaveStatePath,
+                System.Text.Json.JsonSerializer.Serialize(new AutosaveState(_filePath, _session.IsDirty)), flushToDisk: false);
         }
         catch (Exception ex)
         {
@@ -244,14 +246,32 @@ public partial class MainWindow : Window
         bool nothingSelected = _session.Selection.Count == 0;
         SelectionTitle.Foreground = ThemeBrush(nothingSelected ? "TextMuted" : "TextAccent");
         SelectionTitle.FontWeight = nothingSelected ? FontWeights.Normal : FontWeights.SemiBold;
-        SelectionFields.Children.Clear();
-        foreach (var v in _session.SelectedValues())
-            SelectionFields.Children.Add(ValueRow(v, "0.0"));
-        foreach (var a in _session.SelectedActions())
+        // Rebuilt only when its fields change (another kind of item selected); while a point is dragged the panel is
+        // told about every mouse move, and then only the numbers are updated
+        var values = _session.SelectedValues();
+        var actions = _session.SelectedActions();
+        string key = string.Join("", values.Select(v => v.Label + "|" + v.Unit).Append("#").Concat(actions.Select(a => a.Label)));
+        if (key == _selectionKey)
         {
-            var button = new Button { Content = a.Label, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
-            button.Click += (_, _) => { a.Run(); Autosave(); };
-            SelectionFields.Children.Add(button);
+            for (int i = 0; i < values.Count; i++) _selectionRows[i].Show(values[i]);
+            for (int i = 0; i < actions.Count; i++) _selectionActions[i] = actions[i];
+        }
+        else
+        {
+            _selectionKey = key;
+            _selectionRows.Clear();
+            _selectionActions.Clear();
+            SelectionFields.Children.Clear();
+            foreach (var v in values)
+                SelectionFields.Children.Add(ValueRow(v, "0.0", _selectionRows));
+            for (int i = 0; i < actions.Count; i++)
+            {
+                int index = i;
+                _selectionActions.Add(actions[i]);
+                var button = new Button { Content = actions[i].Label, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+                button.Click += (_, _) => { _selectionActions[index].Run(); Autosave(); };
+                SelectionFields.Children.Add(button);
+            }
         }
         // Shown only while it has something to delete, so the selection box stays short
         DeletePointsButton.Visibility = _session.Selection.Any(Editing.EditorSession.Groupable) ? Visibility.Visible : Visibility.Collapsed;
@@ -260,9 +280,33 @@ public partial class MainWindow : Window
         UpdateTitle();
     }
 
-    /// <summary>Settings of each view's draft (SPEC 5.1), rebuilt when the design changes.</summary>
+    private string? _selectionKey;
+    private readonly List<ValueRowState> _selectionRows = new();
+    private readonly List<EditorAction> _selectionActions = new();
+    private string? _underlayKey;
+    private readonly List<(ViewKind View, ValueRowState Row)> _underlayRows = new();
+
+    /// <summary>
+    /// Settings of each view's draft (SPEC 5.1). Rebuilt when a draft is added, removed, replaced (undo) or its
+    /// display settings change; otherwise (e.g. while a draft is moved) only its numbers are updated.
+    /// </summary>
     private void RefreshUnderlayPanel()
     {
+        string key = string.Join(";", _session.Blueprint.Underlays.OrderBy(kv => kv.Key).Select(kv =>
+            $"{kv.Key}:{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(kv.Value)}:{kv.Value.ImageId}:{kv.Value.Visible}:" +
+            $"{kv.Value.FlipX}:{kv.Value.Opacity.ToString(Inv)}:{kv.Value.IsRectified}:{_session.Blueprint.Images.ContainsKey(kv.Value.ImageId)}"));
+        if (key == _underlayKey)
+        {
+            foreach (var view in _underlayRows.Select(r => r.View).Distinct().ToList())
+            {
+                var values = _session.UnderlayValues(view);
+                var rows = _underlayRows.Where(r => r.View == view).Select(r => r.Row).ToList();
+                for (int i = 0; i < rows.Count && i < values.Count; i++) rows[i].Show(values[i]);
+            }
+            return;
+        }
+        _underlayKey = key;
+        _underlayRows.Clear();
         // Rebuilding while the user drags a slider would drop the drag; the opacity slider never triggers this
         UnderlayPanel.Children.Clear();
         foreach (var view in new[] { ViewKind.Front, ViewKind.Side })
@@ -329,7 +373,9 @@ public partial class MainWindow : Window
             distRow.Children.Add(distButton);
             box.Children.Add(distRow);
 
-            foreach (var v in _session.UnderlayValues(view)) box.Children.Add(ValueRow(v, "0.####"));
+            var underlayRows = new List<ValueRowState>();
+            foreach (var v in _session.UnderlayValues(view)) box.Children.Add(ValueRow(v, "0.####", underlayRows));
+            _underlayRows.AddRange(underlayRows.Select(r => (view, r)));
 
             var remove = new Button { Content = $"{name}の下書きを外す", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
             remove.Click += (_, _) =>
@@ -416,22 +462,41 @@ public partial class MainWindow : Window
         _help.Show();
     }
 
-    /// <summary>A labeled number box that commits on Enter or when it loses focus.</summary>
-    private DockPanel ValueRow(EditableValue v, string format)
+    /// <summary>A number box of the panel and the value it shows, which a refresh may point at a newer one.</summary>
+    private sealed class ValueRowState(TextBox box, EditableValue value, string format)
+    {
+        public TextBox Box { get; } = box;
+        public EditableValue Value { get; private set; } = value;
+
+        public string Text => Value.Get().ToString(format, Inv);
+
+        /// <summary>Shows <paramref name="value"/>; a box being typed in keeps what is typed until it is committed.</summary>
+        public void Show(EditableValue value)
+        {
+            Value = value;
+            if (!Box.IsKeyboardFocusWithin) Box.Text = Text;
+        }
+    }
+
+    /// <summary>A labeled number box that commits on Enter or when it loses focus; its state goes to <paramref name="rows"/>.</summary>
+    private DockPanel ValueRow(EditableValue v, string format, List<ValueRowState> rows)
     {
         var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
         var unit = new TextBlock { Text = v.Unit, Width = 44, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(unit, Dock.Right);
         var box = new TextBox { Text = v.Get().ToString(format, Inv), Width = 70 };
         DockPanel.SetDock(box, Dock.Right);
+        var state = new ValueRowState(box, v, format);
+        rows.Add(state);
         void Commit()
         {
-            if (TryParse(box.Text, out double value) && Math.Abs(value - v.Get()) > 1e-9)
+            if (TryParse(box.Text, out double value) && Math.Abs(value - state.Value.Get()) > 1e-9)
             {
-                v.Set(value);
+                state.Value.Set(value);
                 Autosave();
             }
-            else box.Text = v.Get().ToString(format, Inv);
+            // What was kept (a value may be held within its limits), also while the box still has the focus
+            box.Text = state.Text;
         }
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
         box.LostFocus += (_, _) => Commit();
@@ -473,8 +538,7 @@ public partial class MainWindow : Window
 
     private static string SelectedTag(ComboBox box) => (string)((ComboBoxItem)box.SelectedItem).Tag;
 
-    private static bool TryParse(string text, out double value) =>
-        double.TryParse(text.Trim().Replace('，', '.').Replace(',', '.'), NumberStyles.Float, Inv, out value);
+    private static bool TryParse(string text, out double value) => NumberInput.TryParse(text, out value);
 
     private void NameBox_LostFocus(object sender, RoutedEventArgs e)
     {

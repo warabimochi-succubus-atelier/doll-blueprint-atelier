@@ -101,6 +101,7 @@ public static class BlueprintJson
             bp.SchemaVersion = Blueprint.CurrentSchemaVersion;
             // A file from an earlier version may lack parts added since (e.g. shin and foot): give them defaults
             Proportions.BlueprintGenerator.EnsureParts(bp);
+            bp.Print.Normalize();
             return bp;
         }
         catch (JsonException ex)

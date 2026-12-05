@@ -10,14 +10,18 @@ namespace DollBlueprintAtelier.Services;
 public static class AtomicFile
 {
     /// <summary>Writes <paramref name="text"/> as UTF-8 without a BOM, like <see cref="File.WriteAllText(string, string)"/>.</summary>
-    public static void WriteAllText(string path, string text) => Write(path, stream =>
+    /// <param name="flushToDisk">
+    /// Wait until the content is on the disk before it takes the old file's place, so even a power cut leaves one of
+    /// the two whole. Worth its moment for a file the user saves; the autosave, written after every drag, skips it.
+    /// </param>
+    public static void WriteAllText(string path, string text, bool flushToDisk = true) => Write(path, stream =>
     {
         using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true);
         writer.Write(text);
-    });
+    }, flushToDisk);
 
     /// <summary>Lets <paramref name="write"/> fill the file; when it throws, the file at <paramref name="path"/> is left untouched.</summary>
-    public static void Write(string path, Action<Stream> write)
+    public static void Write(string path, Action<Stream> write, bool flushToDisk = true)
     {
         string temp = path + ".tmp";
         try
@@ -25,7 +29,7 @@ public static class AtomicFile
             using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 write(stream);
-                stream.Flush(flushToDisk: true);
+                stream.Flush(flushToDisk);
             }
             File.Move(temp, path, overwrite: true);
         }
