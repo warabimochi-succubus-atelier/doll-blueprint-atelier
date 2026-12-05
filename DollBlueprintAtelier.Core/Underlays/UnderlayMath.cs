@@ -92,6 +92,11 @@ public static class UnderlayMath
                 break;
             }
         }
+        // Points clicked almost on top of each other give a huge scale: refused (the caller puts the draft back), as
+        // the design could not be saved as a file the app opens again
+        if (!(u.Scale <= DesignLimits.MaxValue) || !(Math.Abs(u.OffsetX) <= DesignLimits.MaxValue) ||
+            !(Math.Abs(u.OffsetY) <= DesignLimits.MaxValue))
+            throw new ArgumentException("下書きの倍率が大きくなりすぎます。もっと離れた 2 点をクリックしてください。");
     }
 
     /// <summary>Moves the plane so <paramref name="sole"/> (plane coordinates) lands on view (0, 0).</summary>

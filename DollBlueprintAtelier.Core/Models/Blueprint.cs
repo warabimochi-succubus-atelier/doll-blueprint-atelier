@@ -133,6 +133,19 @@ public enum PaperKind { A4, A3, Letter }
 
 public enum PaperOrientation { Auto, Portrait, Landscape }
 
+/// <summary>Limits shared by editing and reading a design.</summary>
+public static class DesignLimits
+{
+    /// <summary>
+    /// Largest absolute value (mm, or mm per pixel for a draft's scale) editing may put into the design: 100 m, far
+    /// beyond any doll, and a tenth of what a design file may hold (<see cref="Services.BlueprintJson.MaxAbsNumber"/>),
+    /// so whatever is typed, dragged or fitted still saves as a file the app can open again.
+    /// </summary>
+    public const double MaxValue = 100_000;
+
+    public static double Clamp(double v) => double.IsNaN(v) ? 0 : Math.Clamp(v, -MaxValue, MaxValue);
+}
+
 public sealed class PrintSettings
 {
     public PaperKind Paper { get; set; } = PaperKind.A4;

@@ -172,7 +172,8 @@ public static class BlueprintGenerator
         }
         foreach (var part in PartCatalog.All)
         {
-            if (part.ContourIds.All(bp.Contours.ContainsKey)) continue;
+            // A contour needs its two end points (a file from elsewhere may have fewer): the part gets its defaults
+            if (part.ContourIds.All(id => bp.Contours.TryGetValue(id, out var c) && c.Points.Count >= 2)) continue;
             foreach (var id in part.ContourIds) bp.Contours.Remove(id);
             AddPartDefaults(bp, part);
             added = true;

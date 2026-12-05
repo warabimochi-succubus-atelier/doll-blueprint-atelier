@@ -448,6 +448,8 @@ public sealed class EditorSession
 
     private void Apply(Handle h, Vec2 world)
     {
+        // A drag may go on far off the drawing (the view panned with the wheel meanwhile): kept where a file can hold it
+        world = new Vec2(DesignLimits.Clamp(world.X), DesignLimits.Clamp(world.Y));
         var bp = Blueprint;
         double y = -world.Y;
         switch (h.Kind)
@@ -850,7 +852,7 @@ public sealed class EditorSession
         new(label, unit, get, v =>
         {
             PushUndo();
-            set(v);
+            set(DesignLimits.Clamp(v)); // a typed 1e9 would make the saved file one the app refuses to open
             IsDirty = true;
             Rebuild();
             RefreshSelection();
@@ -1009,8 +1011,8 @@ public sealed class EditorSession
             _undoBeforeMove = null;
         }
         var u = Blueprint.Underlays[view];
-        u.OffsetX += worldDelta.X;
-        u.OffsetY -= worldDelta.Y;
+        u.OffsetX = DesignLimits.Clamp(u.OffsetX + worldDelta.X);
+        u.OffsetY = DesignLimits.Clamp(u.OffsetY - worldDelta.Y);
         AfterUnderlayChange();
     }
 
@@ -1052,7 +1054,7 @@ public sealed class EditorSession
         new(label, unit, get, v =>
         {
             PushUndo();
-            set(v);
+            set(DesignLimits.Clamp(v));
             AfterUnderlayChange();
         });
 
@@ -1084,7 +1086,7 @@ public sealed class EditorSession
         to.Push(Snapshot());
         // Images are not in the snapshots (they are large and never change); keep the current ones
         var images = Blueprint.Images;
-        Blueprint = BlueprintJson.Deserialize(from.Pop());
+        Blueprint = BlueprintJson.Deserialize(from.Pop(), trusted: true);
         Blueprint.Images = images;
         // A draft coming back brings its image back, even if it was pruned or replaced away since
         foreach (var u in Blueprint.Underlays.Values)
