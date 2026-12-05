@@ -181,4 +181,26 @@ public class UnderlayRenderTests
         Assert.Throws<ArgumentException>(() => PixelImage.ByteCount(50000, 50000));
         Assert.Equal(16, PixelImage.ByteCount(2, 2));
     }
+
+    [Fact]
+    public void Oversized_image_file_is_refused_before_decoding()
+    {
+        RunSta(() =>
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "dba-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                int w = UnderlayImages.MaxSourceLongSide + 1;
+                var bmp = BitmapSource.Create(w, 1, 96, 96, PixelFormats.Gray8, null, new byte[w], w);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(bmp));
+                string path = Path.Combine(dir, "wide.png");
+                using (var fs = File.Create(path)) enc.Save(fs);
+                var ex = Assert.Throws<NotSupportedException>(() => UnderlayImages.Load(path));
+                Assert.Contains("大きすぎます", ex.Message);
+            }
+            finally { Directory.Delete(dir, true); }
+        });
+    }
 }

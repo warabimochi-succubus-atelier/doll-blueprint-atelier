@@ -17,6 +17,13 @@ public static class BlueprintJson
     public static readonly JsonSerializerOptions Options = CreateOptions();
 
     /// <summary>
+    /// Largest absolute value of any number a design file may hold. Lengths are mm on a doll of at most 2 m and image
+    /// sizes at most a few thousand px, so this is far above any real value, yet low enough that the drawing loops
+    /// (grids every 10 mm, pages per sheet) stay small and keep moving.
+    /// </summary>
+    public const double MaxAbsNumber = 1e6;
+
+    /// <summary>
     /// <see cref="Options"/> for reading, which also refuses null where the model has no null (e.g. "params": null),
     /// so a broken file stops here instead of failing later while drawing.
     /// </summary>
@@ -73,6 +80,7 @@ public static class BlueprintJson
         }
         if (root is not JsonObject obj)
             throw new BlueprintFormatException("設計データの形式ではありません。");
+        CheckNumbers(obj);
         if (obj["format"]?.GetValue<string>() is string format && format != Blueprint.FormatName)
             throw new BlueprintFormatException($"別のアプリの形式です（format: {format}）。");
 
@@ -98,6 +106,24 @@ public static class BlueprintJson
         catch (JsonException ex)
         {
             throw new BlueprintFormatException("設計データの内容が読めません: " + ex.Message, ex);
+        }
+    }
+
+    /// <summary>Refuses a file holding a number out of <see cref="MaxAbsNumber"/> (or too large for a double).</summary>
+    private static void CheckNumbers(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject o:
+                foreach (var (_, child) in o) CheckNumbers(child);
+                break;
+            case JsonArray a:
+                foreach (var child in a) CheckNumbers(child);
+                break;
+            case JsonValue v when v.GetValueKind() == JsonValueKind.Number:
+                if (!v.TryGetValue(out double d) || !double.IsFinite(d) || Math.Abs(d) > MaxAbsNumber)
+                    throw new BlueprintFormatException($"設計データに大きすぎる数値があります（{v.ToJsonString()}）。");
+                break;
         }
     }
 

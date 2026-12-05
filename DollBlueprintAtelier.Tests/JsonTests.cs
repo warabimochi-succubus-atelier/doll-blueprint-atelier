@@ -91,4 +91,19 @@ public class JsonTests
         contour["points"]!.AsArray().Add(null);
         Assert.Throws<BlueprintFormatException>(() => BlueprintJson.Deserialize(json.ToJsonString()));
     }
+
+    /// <summary>Numbers far out of any real design (which would stall the 10 mm grid loops) are refused on reading.</summary>
+    [Theory]
+    [InlineData("1e17")]
+    [InlineData("-1e17")]
+    [InlineData("1e400")]
+    public void Out_of_range_number_is_refused_with_a_message(string number)
+    {
+        var json = JsonNode.Parse(BlueprintJson.Serialize(BlueprintGenerator.Create(420, 6.5)))!.AsObject();
+        var landmarks = json["landmarks"]!.AsObject();
+        string key = landmarks.First().Key;
+        string text = json.ToJsonString().Replace($"\"{key}\":{landmarks[key]!.ToJsonString()}", $"\"{key}\":{number}");
+        Assert.Contains(number, text);
+        Assert.Throws<BlueprintFormatException>(() => BlueprintJson.Deserialize(text));
+    }
 }

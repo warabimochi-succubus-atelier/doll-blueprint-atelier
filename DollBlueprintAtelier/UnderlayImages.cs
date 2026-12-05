@@ -20,6 +20,13 @@ public static class UnderlayImages
     /// <see cref="MaxLongSide"/>; a file from elsewhere could hold a small PNG that expands to gigabytes.
     /// </summary>
     public const int MaxEmbeddedLongSide = 6000;
+
+    /// <summary>
+    /// Largest image file <see cref="Load"/> accepts before shrinking it: room for big phone and scanner images, while
+    /// refusing one that would need gigabytes to open.
+    /// </summary>
+    public const int MaxSourceLongSide = 20000;
+    public const long MaxSourcePixels = 150_000_000;
     public const string FileFilter = "画像 (*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.webp;*.heic)|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.webp;*.heic|すべてのファイル|*.*";
 
     /// <summary>
@@ -33,10 +40,13 @@ public static class UnderlayImages
         try
         {
             using var fs = File.OpenRead(path);
+            CheckSize(fs, MaxSourceLongSide, MaxSourcePixels);
+            fs.Position = 0;
             var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             frame = decoder.Frames[0];
         }
-        catch (Exception ex) when (ex is FileFormatException or NotSupportedException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is FileFormatException or NotSupportedException or ArgumentException or InvalidOperationException
+                                       or OverflowException or OutOfMemoryException)
         {
             throw new NotSupportedException("この画像は読み込めません（JPEG・PNG などにしてください）: " + ex.Message, ex);
         }
@@ -61,6 +71,21 @@ public static class UnderlayImages
             PixelHeight = bmp.PixelHeight,
             Data = Convert.ToBase64String(ms.ToArray()),
         };
+    }
+
+    /// <summary>
+    /// Reads only the image's header, so an oversized image is refused before its pixels are allocated (a small file
+    /// can expand to gigabytes).
+    /// </summary>
+    /// <exception cref="NotSupportedException">The image is empty or larger than the limits.</exception>
+    private static void CheckSize(Stream stream, int maxLongSide, long maxPixels)
+    {
+        var probe = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+        if (probe.Frames.Count == 0) throw new NotSupportedException("画像が空です。");
+        var f = probe.Frames[0];
+        if (f.PixelWidth <= 0 || f.PixelHeight <= 0 || Math.Max(f.PixelWidth, f.PixelHeight) > maxLongSide ||
+            (long)f.PixelWidth * f.PixelHeight > maxPixels)
+            throw new NotSupportedException($"画像が大きすぎます（{f.PixelWidth} × {f.PixelHeight} px）。");
     }
 
     private static int ReadOrientation(BitmapFrame frame)
@@ -100,16 +125,8 @@ public static class UnderlayImages
     {
         byte[] bytes = Convert.FromBase64String(image.Data);
 
-        // Read only the header first, so an oversized image is refused before its pixels are allocated
         using (var header = new MemoryStream(bytes, writable: false))
-        {
-            var probe = BitmapDecoder.Create(header, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-            if (probe.Frames.Count == 0) throw new NotSupportedException("画像が空です。");
-            var f = probe.Frames[0];
-            if (f.PixelWidth <= 0 || f.PixelHeight <= 0 ||
-                Math.Max(f.PixelWidth, f.PixelHeight) > MaxEmbeddedLongSide)
-                throw new NotSupportedException($"下書きの画像が大きすぎます（{f.PixelWidth} × {f.PixelHeight} px）。");
-        }
+            CheckSize(header, MaxEmbeddedLongSide, (long)MaxEmbeddedLongSide * MaxEmbeddedLongSide);
 
         var bi = new BitmapImage();
         bi.BeginInit();
