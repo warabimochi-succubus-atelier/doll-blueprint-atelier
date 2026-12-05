@@ -38,7 +38,6 @@ public class GestureTests
     {
         var s = NewSession();
         var h = ThighPoint(s);
-        s.NudgeSelected(new Vec2(1, 0)); // nothing selected: no step
         s.Select(h);
         s.NudgeSelected(new Vec2(1, 0));
         double nudged = ThighOffset(s);

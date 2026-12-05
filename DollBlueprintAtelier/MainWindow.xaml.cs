@@ -250,7 +250,7 @@ public partial class MainWindow : Window
         // told about every mouse move, and then only the numbers are updated
         var values = _session.SelectedValues();
         var actions = _session.SelectedActions();
-        string key = string.Join("", values.Select(v => v.Label + "|" + v.Unit).Append("#").Concat(actions.Select(a => a.Label)));
+        string key = string.Join("\u0001", values.Select(v => v.Label + "|" + v.Unit).Append("#").Concat(actions.Select(a => a.Label)));
         if (key == _selectionKey)
         {
             for (int i = 0; i < values.Count; i++) _selectionRows[i].Show(values[i]);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security;
 using System.Text;
+using System.Xml;
 using DollBlueprintAtelier.Drawing;
 
 namespace DollBlueprintAtelier.Services;
@@ -45,7 +46,7 @@ public static class SvgWriter
                     string anchor = t.Anchor switch { TextAnchor.Middle => "middle", TextAnchor.End => "end", _ => "start" };
                     sb.Append($"<text x=\"{N(t.Position.X)}\" y=\"{N(t.Position.Y)}\" font-size=\"{N(t.SizeMm)}\" text-anchor=\"{anchor}\" fill=\"{t.Color.ToHex()}\"");
                     if (t.Bold) sb.Append(" font-weight=\"bold\"");
-                    sb.Append($">{SecurityElement.Escape(t.Text)}</text>\n");
+                    sb.Append($">{SecurityElement.Escape(XmlChars(t.Text))}</text>\n");
                     break;
                 case GroupItem g:
                     if (g.Clip is { } c)
@@ -81,6 +82,24 @@ public static class SvgWriter
             }
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> without the characters XML 1.0 does not allow (control characters, lone surrogates),
+    /// which a design name from a file made elsewhere may hold: one of them would make the whole SVG unreadable.
+    /// </summary>
+    public static string XmlChars(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                sb.Append(c).Append(text[++i]); // a pair: one character outside the BMP (e.g. an emoji)
+            else if (XmlConvert.IsXmlChar(c))
+                sb.Append(c);
+        }
+        return sb.Length == text.Length ? text : sb.ToString();
     }
 
     private static string N(double v) => Math.Round(v, 4).ToString("0.####", Inv);
