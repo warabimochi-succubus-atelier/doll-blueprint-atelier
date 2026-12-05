@@ -7,7 +7,7 @@ namespace DollBlueprintAtelier;
 
 /// <summary>
 /// Remembers the main window's size (and whether it was maximized) and which folding sections of the side panel were
-/// open at exit, so the next start looks the same: a section closed once (the help, say) stays out of the way.
+/// open at exit, so the next start looks the same: a section closed once stays out of the way.
 /// Kept next to the autosave in LocalApplicationData; a missing or broken file just means the XAML defaults.
 /// </summary>
 internal static class WindowSizeStore

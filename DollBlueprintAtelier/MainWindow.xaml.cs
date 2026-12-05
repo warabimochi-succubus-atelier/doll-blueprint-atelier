@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     public static readonly RoutedCommand OpenCommand = new();
     /// <summary>画面に合わせる: the view bar's button and Home, the view's most used operation next to moving points.</summary>
     public static readonly RoutedCommand FitCommand = new();
+    /// <summary>操作のしかた: the toolbar's ？ and F1.</summary>
+    public static readonly RoutedCommand HelpCommand = new();
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -38,13 +40,14 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        WindowSizeStore.Restore(this, PartsSection, HelpSection);
+        WindowSizeStore.Restore(this, PartsSection);
         ShowLogo();
         CommandBindings.Add(new CommandBinding(UndoCommand, (_, _) => _session!.Undo()));
         CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => _session!.Redo()));
         CommandBindings.Add(new CommandBinding(SaveCommand, (_, _) => Save(false)));
         CommandBindings.Add(new CommandBinding(OpenCommand, (_, _) => Open_Click(this, new RoutedEventArgs())));
         CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => { FitView(); Canvas.Focus(); }));
+        CommandBindings.Add(new CommandBinding(HelpCommand, (_, _) => ShowHelp()));
 
         _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create());
         _session.Changed += (_, _) => RefreshPanel();
@@ -335,6 +338,32 @@ public partial class MainWindow : Window
     }
 
     private void About_Click(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
+
+    private HelpWindow? _help;
+
+    /// <summary>
+    /// Opens 操作のしかた beside the main window, not modal, so the canvas can be used with it open; when it is already
+    /// open it comes to the front instead of opening a second one.
+    /// </summary>
+    private void ShowHelp()
+    {
+        if (_help is { IsLoaded: true })
+        {
+            if (_help.WindowState == WindowState.Minimized) _help.WindowState = WindowState.Normal;
+            _help.Activate();
+            return;
+        }
+        _help = new HelpWindow { Owner = this };
+        _help.Closed += (_, _) => _help = null;
+        // At the right of the main window, over the side panel, kept on the screens attached
+        var topLeft = new Point(Left + ActualWidth - _help.Width - 24, Top + 80);
+        if (WindowState == WindowState.Maximized) topLeft = new Point(SystemParameters.WorkArea.Right - _help.Width - 24, SystemParameters.WorkArea.Top + 80);
+        _help.Left = Math.Max(SystemParameters.VirtualScreenLeft, topLeft.X);
+        _help.Top = Math.Max(SystemParameters.VirtualScreenTop, topLeft.Y);
+        // As tall as its text, but never past the bottom of the screen (it scrolls then)
+        _help.MaxHeight = Math.Max(_help.MinHeight, SystemParameters.WorkArea.Bottom - _help.Top - 40);
+        _help.Show();
+    }
 
     /// <summary>A labeled number box that commits on Enter or when it loses focus.</summary>
     private DockPanel ValueRow(EditableValue v, string format)
@@ -662,7 +691,7 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!ConfirmDiscard()) e.Cancel = true;
-        else WindowSizeStore.Save(this, PartsSection, HelpSection);
+        else WindowSizeStore.Save(this, PartsSection);
         base.OnClosing(e);
     }
 
