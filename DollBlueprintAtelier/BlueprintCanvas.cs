@@ -316,9 +316,10 @@ public sealed class BlueprintCanvas : FrameworkElement
         {
             bmp = UnderlayImages.CachedPlane(image, v.Underlay);
         }
-        catch (Exception ex) when (ex is NotSupportedException or ArgumentException or FormatException or InvalidOperationException)
+        catch (Exception ex) when (ex is NotSupportedException or ArgumentException or FormatException or InvalidOperationException
+                                       or OverflowException or OutOfMemoryException or System.IO.IOException)
         {
-            return; // a broken image must not stop the editor from drawing
+            return; // a broken or oversized image must not stop the editor from drawing
         }
         // Drawn in world mm through the view's matrix, so it turns and mirrors with the outlines
         var rect = new Rect(v.WorldRect.X, v.WorldRect.Y, v.WorldRect.Width, v.WorldRect.Height);

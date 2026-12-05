@@ -11,11 +11,21 @@ public sealed class PixelImage
 {
     public PixelImage(int width, int height, byte[]? pixels = null)
     {
-        if (width <= 0 || height <= 0) throw new ArgumentException("画像の大きさが正しくありません。");
+        int count = ByteCount(width, height);
         Width = width;
         Height = height;
-        Pixels = pixels ?? new byte[width * height * 4];
-        if (Pixels.Length != width * height * 4) throw new ArgumentException("画素の数が大きさと合いません。");
+        Pixels = pixels ?? new byte[count];
+        if (Pixels.Length != count) throw new ArgumentException("画素の数が大きさと合いません。");
+    }
+
+    /// <summary>Bytes for <paramref name="width"/> × <paramref name="height"/> pixels, refusing sizes an array can't hold.</summary>
+    /// <exception cref="ArgumentException">The size is not positive or too large.</exception>
+    public static int ByteCount(int width, int height)
+    {
+        if (width <= 0 || height <= 0) throw new ArgumentException("画像の大きさが正しくありません。");
+        long n = (long)width * height * 4;
+        if (n > Array.MaxLength) throw new ArgumentException($"画像が大きすぎます（{width} × {height} px）。");
+        return (int)n;
     }
 
     public int Width { get; }
