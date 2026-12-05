@@ -231,6 +231,71 @@ public class UnderlayTests
         s.PruneImages();
         Assert.Empty(s.Blueprint.Images);
     }
+
+    [Fact]
+    public void Undo_brings_a_removed_draft_back_with_its_image_even_after_saving_pruned_it()
+    {
+        var s = SessionWithDraft(out _);
+        string id = s.Blueprint.Underlays[ViewKind.Front].ImageId;
+        s.RemoveUnderlay(ViewKind.Front);
+        s.RemoveUnderlay(ViewKind.Side);
+        s.PruneImages(); // what saving does
+        s.Undo();
+        s.Undo();
+        Assert.True(s.Blueprint.Images.ContainsKey(id));
+        Assert.Null(s.AddFitPointAfterStart(ViewKind.Front));
+    }
+
+    [Fact]
+    public void Undo_after_replacing_the_design_brings_the_drafts_images_back()
+    {
+        var s = SessionWithDraft(out _);
+        string id = s.Blueprint.Underlays[ViewKind.Front].ImageId;
+        s.Replace(BlueprintGenerator.Create(420, 6.5)); // a design without drafts
+        s.Undo();
+        Assert.True(s.Blueprint.Images.ContainsKey(id));
+    }
+
+    [Fact]
+    public void A_fit_on_a_draft_whose_image_is_missing_says_so_instead_of_throwing()
+    {
+        var s = SessionWithDraft(out _);
+        s.Blueprint.Images.Clear(); // e.g. a file from elsewhere
+        s.StartFit(ViewKind.Front, UnderlayFit.Sole);
+        string? error = s.AddFitPoint(new Vec2(0, 0));
+        Assert.NotNull(error);
+        Assert.Null(s.Fitting);
+    }
+
+    [Fact]
+    public void Shift_click_on_a_draft_without_moving_is_no_undo_step()
+    {
+        var s = SessionWithDraft(out _);
+        s.SetUnderlayDisplay(ViewKind.Side, flipX: true);
+        s.Undo(); // something to redo
+        Assert.True(s.BeginUnderlayMove(new Vec2(s.Scene.SideShift + 1, -100)));
+        s.MoveUnderlayBy(new Vec2(0, 0));
+        s.EndUnderlayMove();
+        Assert.True(s.CanRedo); // nothing moved: the redo is still there
+
+        Assert.True(s.BeginUnderlayMove(new Vec2(s.Scene.SideShift + 1, -100)));
+        s.MoveUnderlayBy(new Vec2(3, 0));
+        s.EndUnderlayMove();
+        Assert.False(s.CanRedo); // a real move is a step of its own
+        double x = s.Blueprint.Underlays[ViewKind.Side].OffsetX;
+        s.Undo();
+        Assert.Equal(x - 3, s.Blueprint.Underlays[ViewKind.Side].OffsetX, 9);
+    }
+}
+
+internal static class FitTestExtensions
+{
+    /// <summary>Starts a sole fit on <paramref name="view"/> and clicks one point: null when the fit went through.</summary>
+    public static string? AddFitPointAfterStart(this EditorSession s, ViewKind view)
+    {
+        s.StartFit(view, UnderlayFit.Sole);
+        return s.AddFitPoint(new Vec2(0, 0));
+    }
 }
 
 public class QuadOrderTests

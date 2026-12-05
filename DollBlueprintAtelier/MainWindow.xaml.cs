@@ -33,6 +33,15 @@ public partial class MainWindow : Window
     private static readonly string AutosavePath = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DollBlueprintAtelier", "autosave" + BlueprintJson.FileExtension);
 
+    /// <summary>
+    /// Kept beside the autosave: which file the work belongs to and whether it had unsaved changes, so restored work
+    /// is still asked about before 新規 / 開く / closing replace it, and 上書き保存 still goes to its file.
+    /// </summary>
+    private static readonly string AutosaveStatePath = System.IO.Path.Combine(
+        System.IO.Path.GetDirectoryName(AutosavePath)!, "autosave.state.json");
+
+    private sealed record AutosaveState(string? FilePath, bool Dirty);
+
     private readonly EditorSession _session;
     private string? _filePath;
     private bool _updatingUi;
@@ -42,15 +51,24 @@ public partial class MainWindow : Window
         InitializeComponent();
         WindowSizeStore.Restore(this, PartsSection);
         ShowLogo();
-        CommandBindings.Add(new CommandBinding(UndoCommand, (_, _) => _session!.Undo()));
-        CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => _session!.Redo()));
+        CommandBindings.Add(new CommandBinding(UndoCommand, (_, _) => Undo_Click(this, new RoutedEventArgs())));
+        CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => Redo_Click(this, new RoutedEventArgs())));
         CommandBindings.Add(new CommandBinding(SaveCommand, (_, _) => Save(false)));
         CommandBindings.Add(new CommandBinding(OpenCommand, (_, _) => Open_Click(this, new RoutedEventArgs())));
         CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => { FitView(); Canvas.Focus(); }));
         CommandBindings.Add(new CommandBinding(HelpCommand, (_, _) => ShowHelp()));
         SpacePanKey.Attach(this, Canvas, held => Canvas.PanKeyHeld = held);
 
-        _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create());
+        var restored = LoadAutosave(out var autosaveState, out string? autosaveNotice);
+        _session = new EditorSession(restored ?? BlueprintGenerator.Create());
+        if (restored is not null)
+        {
+            // An autosave from before the state was kept may hold unsaved work: treat it as unsaved
+            _session.IsDirty = autosaveState?.Dirty ?? true;
+            if (autosaveState?.FilePath is { } path && File.Exists(path)) _filePath = path;
+            else if (autosaveState?.FilePath is not null) _session.IsDirty = true; // its file is gone: only the autosave has it
+            if (_session.IsDirty) autosaveNotice ??= "前回の保存していない作業を戻しました。";
+        }
         _session.Changed += (_, _) => RefreshPanel();
         Canvas.Session = _session;
         // One table, one row per part: name, 表示 (shown), 編集 (editable), 集中 (focus on it, D19).
@@ -143,18 +161,48 @@ public partial class MainWindow : Window
         RefreshPanel();
         SyncPartBoxes();
         UpdateTitle();
+        if (autosaveNotice is not null) StatusText.Text = autosaveNotice;
     }
 
-    private static Blueprint? LoadAutosave()
+    /// <summary>
+    /// The work autosaved last time, or null. A broken autosave never blocks starting the app: it is set aside (renamed,
+    /// not deleted) so the next autosave does not overwrite what may still be rescued, and <paramref name="notice"/> says where.
+    /// </summary>
+    private static Blueprint? LoadAutosave(out AutosaveState? state, out string? notice)
     {
+        state = null;
+        notice = null;
+        if (!File.Exists(AutosavePath)) return null;
+        Blueprint bp;
         try
         {
-            return File.Exists(AutosavePath) ? BlueprintJson.Deserialize(File.ReadAllText(AutosavePath)) : null;
+            bp = BlueprintJson.Deserialize(File.ReadAllText(AutosavePath));
         }
         catch (Exception)
         {
-            return null; // a broken autosave must never block starting the app
+            try
+            {
+                string kept = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(AutosavePath)!,
+                    $"autosave-broken-{DateTime.Now:yyyyMMdd-HHmmss}{BlueprintJson.FileExtension}");
+                File.Move(AutosavePath, kept);
+                notice = "前回の自動保存が読めなかったため、新しい設計で始めました。読めなかったファイルは残してあります: " + kept;
+            }
+            catch (Exception)
+            {
+                notice = "前回の自動保存が読めなかったため、新しい設計で始めました。";
+            }
+            return null;
         }
+        try
+        {
+            if (File.Exists(AutosaveStatePath))
+                state = System.Text.Json.JsonSerializer.Deserialize<AutosaveState>(File.ReadAllText(AutosaveStatePath));
+        }
+        catch (Exception)
+        {
+            state = null; // treated as unsaved work, the safe side
+        }
+        return bp;
     }
 
     private void Autosave()
@@ -162,7 +210,8 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AutosavePath)!);
-            File.WriteAllText(AutosavePath, BlueprintJson.Serialize(_session.Blueprint));
+            AtomicFile.WriteAllText(AutosavePath, BlueprintJson.Serialize(_session.Blueprint));
+            AtomicFile.WriteAllText(AutosaveStatePath, System.Text.Json.JsonSerializer.Serialize(new AutosaveState(_filePath, _session.IsDirty)));
         }
         catch (Exception ex)
         {
@@ -250,6 +299,7 @@ public partial class MainWindow : Window
                 Canvas.InvalidateVisual();
             };
             slider.PreviewMouseUp += (_, _) => Autosave();
+            slider.PreviewKeyUp += (_, _) => Autosave(); // arrow keys, Home / End
             DockPanel.SetDock(label, Dock.Left);
             opacityRow.Children.Add(label);
             opacityRow.Children.Add(slider);
@@ -447,7 +497,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"頭身は {BlueprintGenerator.MinHeadsTall}〜{BlueprintGenerator.MaxHeadsTall} の数値で入力してください。", "骨組みを再生成");
             return;
         }
-        if (MessageBox.Show(this, "基準線・関節・輪郭を初期値で作り直します。手で調整した内容は消えます（元に戻すで取り消せます）。よろしいですか？",
+        if (MessageBox.Show(this, "基準線・関節・輪郭を初期値で作り直します。手で調整した内容は消えます（元に戻すで取り消せます）。下書きはそのまま残ります。よろしいですか？",
                 "骨組みを再生成", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return;
 
@@ -455,6 +505,9 @@ public partial class MainWindow : Window
         var bp = BlueprintGenerator.Create(height, heads);
         bp.Meta = old.Meta;
         bp.Print = old.Print;
+        // The drafts are what the new skeleton is fitted to: they stay
+        bp.Underlays = old.Underlays;
+        bp.Images = old.Images;
         _session.Replace(bp);
         _session.IsDirty = true;
         FitView();
@@ -535,7 +588,7 @@ public partial class MainWindow : Window
         {
             _session.PruneImages();
             _session.Blueprint.Meta.UpdatedAt = DateTimeOffset.Now;
-            File.WriteAllText(path, BlueprintJson.Serialize(_session.Blueprint));
+            AtomicFile.WriteAllText(path, BlueprintJson.Serialize(_session.Blueprint));
             _filePath = path;
             _session.IsDirty = false;
             Autosave();
@@ -599,10 +652,22 @@ public partial class MainWindow : Window
             var pages = OutputDocument.ForParts(_session.Blueprint, parts);
             string dir = System.IO.Path.GetDirectoryName(dlg.FileName)!;
             string stem = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName);
-            // One file per page: name_p1.svg, name_p2.svg, …
+            // One page: the file as named. More: one file per page, name_p1.svg, name_p2.svg, … (the dialog only asked
+            // about name.svg, so ask here before replacing any of those)
+            var files = pages.Count == 1
+                ? new[] { dlg.FileName }
+                : Enumerable.Range(1, pages.Count).Select(i => System.IO.Path.Combine(dir, $"{stem}_p{i}.svg")).ToArray();
+            var existing = pages.Count == 1 ? new List<string>() : files.Where(File.Exists).ToList();
+            if (existing.Count > 0 && MessageBox.Show(this,
+                    $"{pages.Count} ページを {stem}_p1.svg〜{stem}_p{pages.Count}.svg に書き出します。次のファイルは上書きされます。よろしいですか？\n\n" +
+                    string.Join("\n", existing.Select(System.IO.Path.GetFileName)),
+                    "SVG を出力", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                return;
             for (int i = 0; i < pages.Count; i++)
-                File.WriteAllText(System.IO.Path.Combine(dir, $"{stem}_p{i + 1}.svg"), SvgWriter.Write(pages[i]));
-            StatusText.Text = $"SVG を出力しました（{pages.Count} ファイル）: {dir}";
+                AtomicFile.WriteAllText(files[i], SvgWriter.Write(pages[i]));
+            StatusText.Text = pages.Count == 1
+                ? "SVG を出力しました: " + dlg.FileName
+                : $"SVG を出力しました（{pages.Count} ファイル: {stem}_p1.svg〜）: {dir}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {

@@ -32,7 +32,20 @@ public sealed class EditorSession
     public EditorSession(Blueprint blueprint)
     {
         Blueprint = blueprint;
+        RememberImages();
         Scene = EditorScene.Build(blueprint, _hiddenParts, _lockedParts, _hiddenLabels);
+    }
+
+    /// <summary>
+    /// Every image the design has held since it was opened. Undo snapshots leave the images out (they are large and
+    /// never change), so an undo that brings a draft back takes its image from here: the draft may have been removed
+    /// and its image pruned on saving, or the design replaced (regenerated) since.
+    /// </summary>
+    private readonly Dictionary<string, EmbeddedImage> _knownImages = new();
+
+    private void RememberImages()
+    {
+        foreach (var (id, image) in Blueprint.Images) _knownImages[id] = image;
     }
 
     public Blueprint Blueprint { get; private set; }
@@ -837,8 +850,9 @@ public sealed class EditorSession
     public void Replace(Blueprint bp, bool keepUndo = true)
     {
         if (keepUndo) PushUndo();
-        else { _undo.Clear(); _redo.Clear(); }
+        else { _undo.Clear(); _redo.Clear(); _knownImages.Clear(); }
         Blueprint = bp;
+        RememberImages();
         Selected = null;
         _selection.Clear();
         Rebuild();
@@ -870,6 +884,7 @@ public sealed class EditorSession
         PushUndo();
         string id = "img-" + Guid.NewGuid().ToString("N")[..12];
         Blueprint.Images[id] = image;
+        _knownImages[id] = image;
         foreach (var view in views)
         {
             var u = template.Clone();
@@ -932,7 +947,12 @@ public sealed class EditorSession
         }
         Fitting = null;
         var u = Blueprint.Underlays[f.View];
-        var (pw, _) = UnderlayMath.PlaneSize(u, Blueprint.Images[u.ImageId]);
+        if (!Blueprint.Images.TryGetValue(u.ImageId, out var image))
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+            return "この下書きの画像がファイルに入っていないため、合わせられません。下書きを読み込み直してください。";
+        }
+        var (pw, _) = UnderlayMath.PlaneSize(u, image);
         var before = u.Clone();
         PushUndo();
         try
@@ -956,27 +976,38 @@ public sealed class EditorSession
         : Enumerable.Empty<Vec2>();
 
     private ViewKind? _movingUnderlay;
+    // The state before the move, kept back until the draft first moves: a Shift + click that moves nothing is no undo step
+    private string? _undoBeforeMove;
 
     /// <summary>Starts moving the draft of the view under <paramref name="world"/> (Shift + drag); false when there is none.</summary>
     public bool BeginUnderlayMove(Vec2 world)
     {
         var view = Scene.ViewAt(world.X);
         if (!Blueprint.Underlays.TryGetValue(view, out var u) || !u.Visible) return false;
-        PushUndo();
+        _undoBeforeMove = Snapshot();
         _movingUnderlay = view;
         return true;
     }
 
     public void MoveUnderlayBy(Vec2 worldDelta)
     {
-        if (_movingUnderlay is not { } view) return;
+        if (_movingUnderlay is not { } view || (worldDelta.X == 0 && worldDelta.Y == 0)) return;
+        if (_undoBeforeMove is not null)
+        {
+            PushUndo(_undoBeforeMove);
+            _undoBeforeMove = null;
+        }
         var u = Blueprint.Underlays[view];
         u.OffsetX += worldDelta.X;
         u.OffsetY -= worldDelta.Y;
         AfterUnderlayChange();
     }
 
-    public void EndUnderlayMove() => _movingUnderlay = null;
+    public void EndUnderlayMove()
+    {
+        _movingUnderlay = null;
+        _undoBeforeMove = null;
+    }
 
     /// <summary>Scale and position of a view's draft for the numeric panel.</summary>
     public IReadOnlyList<EditableValue> UnderlayValues(ViewKind view)
@@ -1025,6 +1056,10 @@ public sealed class EditorSession
         var images = Blueprint.Images;
         Blueprint = BlueprintJson.Deserialize(from.Pop());
         Blueprint.Images = images;
+        // A draft coming back brings its image back, even if it was pruned or replaced away since
+        foreach (var u in Blueprint.Underlays.Values)
+            if (!images.ContainsKey(u.ImageId) && _knownImages.TryGetValue(u.ImageId, out var image))
+                images[u.ImageId] = image;
         IsDirty = true;
         Rebuild();
         RefreshSelection();
