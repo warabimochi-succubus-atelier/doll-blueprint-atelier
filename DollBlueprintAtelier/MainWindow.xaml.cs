@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     public static readonly RoutedCommand RedoCommand = new();
     public static readonly RoutedCommand SaveCommand = new();
     public static readonly RoutedCommand OpenCommand = new();
+    /// <summary>画面に合わせる: the view bar's button and Home, the view's most used operation next to moving points.</summary>
+    public static readonly RoutedCommand FitCommand = new();
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -42,6 +44,7 @@ public partial class MainWindow : Window
         CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => _session!.Redo()));
         CommandBindings.Add(new CommandBinding(SaveCommand, (_, _) => Save(false)));
         CommandBindings.Add(new CommandBinding(OpenCommand, (_, _) => Open_Click(this, new RoutedEventArgs())));
+        CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => { FitView(); Canvas.Focus(); }));
 
         _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create());
         _session.Changed += (_, _) => RefreshPanel();
@@ -60,7 +63,7 @@ public partial class MainWindow : Window
         // First row: the whole doll. Its 集中 makes every part shown and editable and shows the whole; its 表示 and 編集
         // turn showing and editing on or off for every part at once.
         PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
-        _wholeName = new TextBlock { Text = "全体", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        _wholeName = PartName("全体", WholeFocusTip, FocusAll);
         _wholeShown = new CheckBox { VerticalAlignment = VerticalAlignment.Center, ToolTip = "すべてのパーツの線をまとめて表示・非表示にします" };
         _wholeShown.Click += (_, _) =>
         {
@@ -74,7 +77,7 @@ public partial class MainWindow : Window
         {
             Content = "集中", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 2, 2, 2), FontSize = 12,
             Style = (Style)FindResource("RowButton"),
-            ToolTip = "すべてのパーツを表示して編集できるようにし、全体を表示します",
+            ToolTip = WholeFocusTip,
         };
         _wholeEditable.Click += (_, _) =>
         {
@@ -96,14 +99,15 @@ public partial class MainWindow : Window
             PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
             string id = part.Id;
             var p = part;
-            var name = new TextBlock { Text = part.Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+            string focusTip = $"{part.Name}だけを編集できるようにし、{part.Name}に拡大します（ほかのパーツは薄く表示してロック）。\nあとから表示・編集のチェックを変えてもかまいません";
+            var name = PartName(part.Name, focusTip, () => Focus(p));
             var shown = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の線を表示します" };
             var editable = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の点を出して動かせるようにします" };
             var focus = new Button
             {
                 Content = "集中", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 2, 2, 2), FontSize = 12,
                 Style = (Style)FindResource("RowButton"),
-                ToolTip = $"{part.Name}だけを編集できるようにし、{part.Name}に拡大します（ほかのパーツは薄く表示してロック）。\nあとから表示・編集のチェックを変えてもかまいません",
+                ToolTip = focusTip,
             };
             shown.Click += (_, _) =>
             {
@@ -295,6 +299,26 @@ public partial class MainWindow : Window
             Canvas.Focus();
         };
         return b;
+    }
+
+    private const string WholeFocusTip = "すべてのパーツを表示して編集できるようにし、全体を表示します";
+
+    /// <summary>
+    /// A part's name in the parts list. Clicking it is the same as its 集中: a wider target than the small button,
+    /// for the list's most used action. The whole cell takes the click (transparent background), and the name lights
+    /// up under the mouse so it reads as clickable.
+    /// </summary>
+    private TextBlock PartName(string text, string tip, Action focus)
+    {
+        var name = new TextBlock
+        {
+            Text = text, VerticalAlignment = VerticalAlignment.Stretch, Padding = new Thickness(6, 3, 0, 3),
+            Background = System.Windows.Media.Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip,
+        };
+        name.MouseEnter += (_, _) => name.Foreground = ThemeBrush("TextAccent");
+        name.MouseLeave += (_, _) => name.ClearValue(TextBlock.ForegroundProperty);
+        name.MouseLeftButtonUp += (_, e) => { focus(); e.Handled = true; };
+        return name;
     }
 
     /// <summary>A color of the dark theme (App.xaml), for controls built in code.</summary>
@@ -558,12 +582,6 @@ public partial class MainWindow : Window
 
     private void Undo_Click(object sender, RoutedEventArgs e) { _session.Undo(); Autosave(); }
     private void Redo_Click(object sender, RoutedEventArgs e) { _session.Redo(); Autosave(); }
-    private void Fit_Click(object sender, RoutedEventArgs e)
-    {
-        FitView();
-        Canvas.Focus();
-    }
-
     /// <summary>
     /// Zooms to the parts being edited (shown with 編集 checked) together; to the whole design when none or all of them
     /// are. Only the zoom changes: the view keeps how it is turned and mirrored.

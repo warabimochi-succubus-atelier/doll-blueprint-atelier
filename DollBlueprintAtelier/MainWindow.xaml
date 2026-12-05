@@ -11,6 +11,7 @@
         <KeyBinding Key="Y" Modifiers="Ctrl" Command="{x:Static local:MainWindow.RedoCommand}" />
         <KeyBinding Key="S" Modifiers="Ctrl" Command="{x:Static local:MainWindow.SaveCommand}" />
         <KeyBinding Key="O" Modifiers="Ctrl" Command="{x:Static local:MainWindow.OpenCommand}" />
+        <KeyBinding Key="Home" Command="{x:Static local:MainWindow.FitCommand}" />
     </Window.InputBindings>
     <!-- Laid out like Doll Iris Atelier: toolbar on top, the canvas on the left, the settings panel on the right, status bar below -->
     <DockPanel>
@@ -63,6 +64,22 @@
                 <TabItem Header="✏ 編集">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="10">
+                            <Expander x:Name="PartsSection" Style="{StaticResource FoldSection}" Header="パーツの表示と編集" IsExpanded="True">
+                                <StackPanel>
+                                    <!-- Above 選択中, whose height changes with what is selected, so the rows stay put.
+                                         One row per part: name | 表示 | 編集 | 集中 (rows are built in code); clicking a name is the same as its 集中.
+                                         What the columns mean is in 操作のしかた -->
+                                    <Grid x:Name="PartVisibilityPanel">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="48" />
+                                            <ColumnDefinition Width="48" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                    </Grid>
+                                </StackPanel>
+                            </Expander>
+
                             <GroupBox Style="{StaticResource Section}" Header="選択中">
                                 <StackPanel>
                                     <TextBlock x:Name="SelectionTitle" TextWrapping="Wrap" Foreground="{StaticResource TextAccent}" FontWeight="SemiBold" />
@@ -72,30 +89,14 @@
                                 </StackPanel>
                             </GroupBox>
 
-                            <Expander x:Name="PartsSection" Style="{StaticResource FoldSection}" Header="パーツの表示と編集" IsExpanded="True">
-                                <StackPanel>
-                                    <!-- One row per part: name | 表示 | 編集 | 集中 (rows are built in code) -->
-                                    <Grid x:Name="PartVisibilityPanel">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="48" />
-                                            <ColumnDefinition Width="48" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                    </Grid>
-                                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" LineHeight="17">
-                                        表示：線を出す　編集：点を出して動かせるようにする<LineBreak />
-                                        集中：そのパーツだけ編集できるようにして拡大（ほかは薄く表示してロック）<LineBreak />
-                                        全体の「集中」：すべて表示・編集できるようにして全体を表示<LineBreak />
-                                        手のひら・足裏を指を上にするには、図の上の「回す」を使います。<LineBreak />
-                                        どれも印刷には影響しません。
-                                    </TextBlock>
-                                </StackPanel>
-                            </Expander>
-
                             <Expander x:Name="HelpSection" Style="{StaticResource FoldSection}" Header="操作のしかた" IsExpanded="True">
                                 <StackPanel>
                                 <TextBlock Style="{StaticResource Hint}" Margin="0" LineHeight="19">
+                                    <Run Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" Text="パーツの表示と編集" /><LineBreak />
+                                    表示：線を出す　編集：点を出して動かせるようにする<LineBreak />
+                                    集中（パーツ名のクリックでも）：そのパーツだけ編集できるようにして拡大（ほかは薄く表示してロック）<LineBreak />
+                                    全体の「集中」：すべて表示・編集できるようにして全体を表示<LineBreak />
+                                    手のひら・足裏を指を上にするには、図の上の「回す」を使います。どれも印刷には影響しません。<LineBreak />
                                     <Run Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" Text="点を動かす" /><LineBreak />
                                     左ドラッグ：点・基準線・関節を動かす<LineBreak />
                                     何もないところから左ドラッグ：囲んだ点をまとめて選ぶ<LineBreak />
@@ -104,6 +105,7 @@
                                     線の上をダブルクリック：点を足す<LineBreak />
                                     Delete：選んだ点を消す<LineBreak />
                                     Ctrl+Z / Ctrl+Y：元に戻す / やり直し<LineBreak />
+                                    Home：画面に合わせる<LineBreak />
                                     <Run Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" Text="点の見かた" /><LineBreak />
                                     点はカーソルの近くに来ると現れます（上の「点をすべて表示」で全部）
                                 </TextBlock>
@@ -302,8 +304,8 @@
                     <ToggleButton x:Name="ShowAllHandlesBox" Content="● 点をすべて表示" Style="{StaticResource ToolbarToggle}"
                                   Checked="ShowAllHandles_Changed" Unchecked="ShowAllHandles_Changed"
                                   ToolTip="オフ：線を見やすくするため、点はカーソルのいちばん近くのものと選んだものだけを出します。&#x0a;オン：すべての点を出します" />
-                    <Button Content="⤢ 画面に合わせる" Click="Fit_Click" Style="{StaticResource ToolbarButton}" Margin="0,2,0,2"
-                            ToolTip="編集にチェックが付いているパーツが収まるように拡大・縮小します（全部か、1 つもないときは全体）。&#x0a;向きや左右反転はそのままです" />
+                    <Button Content="⤢ 画面に合わせる" Command="{x:Static local:MainWindow.FitCommand}" Style="{StaticResource ToolbarButton}" Margin="0,2,0,2"
+                            ToolTip="編集にチェックが付いているパーツが収まるように拡大・縮小します（Home。全部か、1 つもないときは全体）。&#x0a;向きや左右反転はそのままです" />
                     <Border Style="{StaticResource ToolbarSeparator}" />
                     <ToggleButton x:Name="MirrorBox" Content="⇋ 左右反転" Style="{StaticResource ToolbarToggle}"
                                   Checked="Mirror_Changed" Unchecked="Mirror_Changed"
