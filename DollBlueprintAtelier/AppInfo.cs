@@ -3,7 +3,7 @@ using System.Reflection;
 namespace DollBlueprintAtelier;
 
 /// <summary>
-/// The app's name, version, author and license, and its documents, shared by the toolbar and the 「バージョン情報」 dialog.
+/// The app's name, version, author and license, its documents and its GitHub pages, shared by the toolbar and the 「バージョン情報」 dialog.
 /// </summary>
 public static class AppInfo
 {
@@ -15,6 +15,21 @@ public static class AppInfo
     /// <summary>The documents the release zip puts next to the exe (.github/workflows/release.yml).</summary>
     public const string ManualFile = "USER_MANUAL.md";
     public const string LicenseFile = "LICENSE";
+
+    public const string RepositoryUrl = "https://github.com/warabimochi-succubus-atelier/doll-blueprint-atelier";
+    public const string IssuesUrl = RepositoryUrl + "/issues";
+    public const string ReleasesUrl = RepositoryUrl + "/releases";
+    /// <summary>The page of <paramref name="fileName"/> on GitHub, for when it is not next to the exe (a build run from the IDE).</summary>
+    public static string DocumentUrl(string fileName) => RepositoryUrl + "/blob/main/" + fileName;
+
+    // Hyperlink.NavigateUri needs a Uri; an x:Static string is not converted
+    public static readonly Uri RepositoryUri = new(RepositoryUrl);
+    public static readonly Uri IssuesUri = new(IssuesUrl);
+
+    /// <summary>Opens <paramref name="url"/> in the default browser.</summary>
+    /// <returns>False when no browser could be started.</returns>
+    public static bool OpenInBrowser(string url) =>
+        TryStart(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
 
     /// <summary>
     /// Opens <paramref name="fileName"/> from the exe's folder with the app Windows uses for it, or with Notepad when

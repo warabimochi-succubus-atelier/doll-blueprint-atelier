@@ -97,4 +97,20 @@ public class DistributionDocsTests
         Assert.NotEmpty(version);
         Assert.Equal("v" + version, AppInfo.VersionLabel);
     }
+
+    /// <summary>The GitHub links in the documents and in 「バージョン情報」 go to the same repository.</summary>
+    [Fact]
+    public void Github_links_point_to_the_repository()
+    {
+        string root = SheetTests.FindRepoRoot();
+        foreach (string doc in new[] { "docs/README_DIST.md", "USER_MANUAL.md" })
+        {
+            var links = Regex.Matches(File.ReadAllText(Path.Combine(root, doc)), @"https://github\.com/[^\s)>]+")
+                .Select(m => m.Value).ToList();
+            Assert.NotEmpty(links);
+            Assert.All(links, url => Assert.StartsWith(AppInfo.RepositoryUrl, url));
+        }
+        Assert.StartsWith(AppInfo.RepositoryUrl + "/", AppInfo.IssuesUrl);
+        Assert.Equal(AppInfo.RepositoryUrl + "/blob/main/USER_MANUAL.md", AppInfo.DocumentUrl(AppInfo.ManualFile));
+    }
 }
