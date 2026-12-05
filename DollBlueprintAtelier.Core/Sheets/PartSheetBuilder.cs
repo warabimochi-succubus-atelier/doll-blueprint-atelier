@@ -8,7 +8,8 @@ namespace DollBlueprintAtelier.Sheets;
 
 /// <summary>
 /// Part template (SPEC 6.3): front and side view side by side at the same height, cut outline, joint circles,
-/// axis center line, reference lines and section heights. Paired parts are drawn for the left side only.
+/// axis center line and reference lines (the section heights went with the section gauges, D24). Paired parts are
+/// drawn for the left side only.
 /// </summary>
 public static class PartSheetBuilder
 {

@@ -36,8 +36,8 @@ public sealed record UnderlayView(ViewKind View, string ImageId, Underlay Underl
 
 /// <summary>
 /// What the editor draws (SPEC 5): front and side views side by side at the same height, reference lines running
-/// across both, joints, the leg contours (front view mirrored), section heights, the sole view under the side view's
-/// foot and the grab handles. Stroke widths and text sizes in these items are screen pixels; coordinates are world mm.
+/// across both, joints, the parts' contours (front view mirrored), the sole view under the side view's foot and the
+/// grab handles. Stroke widths and text sizes in these items are screen pixels; coordinates are world mm.
 /// </summary>
 public sealed class EditorScene
 {
