@@ -2,7 +2,7 @@
 
 球体関節人形（BJD）を石粉粘土などで原型制作するための、設計図（正面図・側面図）を作り、型紙を等倍の PDF で印刷する Windows 用のアプリです。通信はしません。
 
-このファイルは、リリースの zip に入れる利用者向けの説明です。ソースコード・ビルド方法・仕様は GitHub のリポジトリにあります。
+このファイルは、リリースの zip に入れる利用者向けの説明です。ソースコード・ビルド方法・仕様は GitHub の [リポジトリ](https://github.com/warabimochi-succubus-atelier/doll-blueprint-atelier) にあります。
 
 > **English**: Doll Blueprint Atelier designs front and side blueprints of ball-jointed dolls and prints actual-size templates of each part (PDF / SVG). Unzip and run `DollBlueprintAtelier.exe`. No .NET install is needed (Windows 10 / 11, 64-bit). If SmartScreen warns you, choose *More info* → *Run anyway*. Print the PDF at *Actual size* and check the 10 cm scale with a ruler. The manual (`USER_MANUAL.md`) is in Japanese.
 
@@ -29,7 +29,7 @@
 
 - 「Windows によって PC が保護されました」と表示されたら、「詳細情報」→「実行」を押してください（署名していないアプリのため表示されます）
 - 新しい版に更新するときは、新しい zip を展開し直します。作業中のデータは exe とは別の場所（`%LOCALAPPDATA%\DollBlueprintAtelier`）に自動保存されているので、そのまま引き継がれます
-- 使い方は [USER_MANUAL.md](USER_MANUAL.md) にあります。アプリの中では、ツールバーの「？」（または **F1** キー）で操作の一覧を、「ⓘ」（バージョン情報）からこのマニュアルを開けます
+- 使い方は [USER_MANUAL.md](USER_MANUAL.md) にあります。アプリの中では、ツールバーの「？」（または **F1** キー）で操作の一覧を、「ⓘ」（バージョン情報）からこのマニュアルや GitHub のページを開けます
 
 ## 使い方のあらまし
 
@@ -46,6 +46,11 @@
 - 印刷後、紙面の **10 cm 校正スケール**（下と左）を定規で測り、ずれていないか確認してください
 - 用紙に収まらないときは複数ページに分かれます。「この線で切る」で切り、隣のページののりしろに重ねて、十字のマークを合わせて貼ってください
 - 左右のあるパーツは左側だけを出力します。反対側は型紙を裏返して使ってください
+
+## 不具合の報告・最新版
+
+- 最新版: <https://github.com/warabimochi-succubus-atelier/doll-blueprint-atelier/releases>
+- 不具合の報告・要望: <https://github.com/warabimochi-succubus-atelier/doll-blueprint-atelier/issues>
 
 ## ライセンス
 

@@ -24,7 +24,7 @@
 
 ### 更新するとき
 
-新しい zip を展開し直します。作業中のデータとウィンドウの大きさは exe とは別の場所（`%LOCALAPPDATA%\DollBlueprintAtelier`）に保存されているので、そのまま引き継がれます。
+[Releases ページ](https://github.com/warabimochi-succubus-atelier/doll-blueprint-atelier/releases) から新しい zip をダウンロードして、展開し直します。作業中のデータとウィンドウの大きさは exe とは別の場所（`%LOCALAPPDATA%\DollBlueprintAtelier`）に保存されているので、そのまま引き継がれます。
 
 ---
 
@@ -195,6 +195,7 @@
 | 形を崩してしまった | Ctrl+Z で戻せます。最初からやり直すときは「骨組みを再生成」 |
 | 起動するたびに古い作業が戻る | 「🆕 新規」で新しい設計を始めてください。完全に初期化するときは、アプリを閉じて `%LOCALAPPDATA%\DollBlueprintAtelier` フォルダーを消します（保存した `*.blueprint.json` は消えません） |
 | 「Windows によって PC が保護されました」と出る | 「詳細情報」→「実行」を押してください |
+| 不具合を見つけた・要望がある | GitHub の [Issues](https://github.com/warabimochi-succubus-atelier/doll-blueprint-atelier/issues) に書いてください（「ⓘ」バージョン情報からも開けます） |
 
 ---
 
