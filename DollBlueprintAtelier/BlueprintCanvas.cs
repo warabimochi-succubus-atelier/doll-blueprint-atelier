@@ -537,7 +537,8 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
-        _session.BeginDrag(hit);
+        // Grabbed where the cursor is: the point keeps its distance from the cursor (it may be up to the pick reach away)
+        _session.BeginDrag(hit, ToWorld(pos));
         _dragging = true;
         CaptureMouse();
         e.Handled = true;
@@ -645,9 +646,11 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (_dragging && e.ChangedButton == MouseButton.Left)
         {
             _dragging = false;
+            // A click that only selected a point changed nothing: no autosave
+            bool moved = _session?.DragMoved == true;
             _session?.EndDrag();
             ReleaseMouseCapture();
-            DragCompleted?.Invoke(this, EventArgs.Empty);
+            if (moved) DragCompleted?.Invoke(this, EventArgs.Empty);
         }
     }
 

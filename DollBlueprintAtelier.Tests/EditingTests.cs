@@ -29,6 +29,66 @@ public class EditingTests
     }
 
     [Fact]
+    public void A_point_grabbed_off_its_center_moves_by_the_drag_and_does_not_jump_onto_the_cursor()
+    {
+        var s = NewSession();
+        var h = s.Scene.Handles.First(x => x.Kind == HandleKind.ControlPoint && x.ContourId == PartCatalog.Thigh.FrontOuter && x.Index == 2);
+        var grab = h.Position + new Vec2(4, 0); // picked a few mm to the right of the point
+        s.BeginDrag(h, grab);
+        s.DragTo(grab + new Vec2(1, 0));
+        s.EndDrag();
+        var c = s.Blueprint.Contours[PartCatalog.Thigh.FrontOuter];
+        Assert.Equal(h.Position.X + 1, BlueprintGeometry.PointPosition(s.Blueprint, c, c.Points[2]).X, 6);
+    }
+
+    [Fact]
+    public void A_group_grabbed_off_center_moves_by_the_drag()
+    {
+        var s = NewSession();
+        var a = s.Scene.Handles.First(x => x.Kind == HandleKind.ControlPoint && x.ContourId == PartCatalog.Thigh.FrontOuter && x.Index == 2);
+        var b = s.Scene.Handles.First(x => x.Kind == HandleKind.ControlPoint && x.ContourId == PartCatalog.Thigh.FrontOuter && x.Index == 3);
+        s.Select(a);
+        s.ToggleSelect(b);
+        var grab = a.Position + new Vec2(4, 0);
+        s.BeginDrag(a, grab);
+        s.DragTo(grab + new Vec2(1, 0));
+        s.EndDrag();
+        var c = s.Blueprint.Contours[PartCatalog.Thigh.FrontOuter];
+        Assert.Equal(a.Position.X + 1, BlueprintGeometry.PointPosition(s.Blueprint, c, c.Points[2]).X, 6);
+        Assert.Equal(b.Position.X + 1, BlueprintGeometry.PointPosition(s.Blueprint, c, c.Points[3]).X, 6);
+    }
+
+    [Fact]
+    public void A_click_that_only_selects_a_point_is_no_undo_step()
+    {
+        var s = NewSession();
+        var h = s.Scene.Handles.First(x => x.Kind == HandleKind.ControlPoint && x.ContourId == PartCatalog.Thigh.FrontOuter && x.Index == 2);
+        s.BeginDrag(h, h.Position + new Vec2(2, 0));
+        s.DragTo(h.Position + new Vec2(2, 0)); // the mouse has not moved since the press
+        Assert.False(s.DragMoved);
+        s.EndDrag();
+        Assert.False(s.CanUndo);
+        Assert.False(s.IsDirty);
+        Assert.True(s.IsSelected(h));
+    }
+
+    [Fact]
+    public void A_click_keeps_what_can_be_redone()
+    {
+        var s = NewSession();
+        var h = s.Scene.Handles.First(x => x.Kind == HandleKind.ControlPoint && x.ContourId == PartCatalog.Thigh.FrontOuter && x.Index == 2);
+        s.BeginDrag(h);
+        s.DragTo(h.Position + new Vec2(3, 0));
+        s.EndDrag();
+        s.Undo();
+        Assert.True(s.CanRedo);
+        var again = s.Scene.Handles.First(x => x.Kind == HandleKind.ControlPoint && x.ContourId == PartCatalog.Thigh.FrontOuter && x.Index == 2);
+        s.BeginDrag(again);
+        s.EndDrag();
+        Assert.True(s.CanRedo);
+    }
+
+    [Fact]
     public void Inner_side_point_moves_outward_when_dragged_toward_the_body_center()
     {
         var s = NewSession();
