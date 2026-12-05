@@ -183,6 +183,10 @@ public partial class MainWindow : Window
 
         RefreshUnderlayPanel();
         SelectionTitle.Text = _session.SelectedTitle();
+        // With nothing selected the title is only a hint: muted, so the panel's top does not call for attention
+        bool nothingSelected = _session.Selection.Count == 0;
+        SelectionTitle.Foreground = ThemeBrush(nothingSelected ? "TextMuted" : "TextAccent");
+        SelectionTitle.FontWeight = nothingSelected ? FontWeights.Normal : FontWeights.SemiBold;
         SelectionFields.Children.Clear();
         foreach (var v in _session.SelectedValues())
             SelectionFields.Children.Add(ValueRow(v, "0.0"));

@@ -298,7 +298,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         dc.DrawLine(pen, bar0, bar0 + new Vector(barMm * _scale, 0));
         dc.DrawLine(pen, bar0, bar0 + new Vector(0, -5));
         dc.DrawLine(pen, bar0 + new Vector(barMm * _scale, 0), bar0 + new Vector(barMm * _scale, -5));
-        DrawText(dc, $"{barMm:0} mm（画面上の目安）", bar0 + new Vector(barMm * _scale + 6, 4), 11, Brushes.Black, TextAlignment.Left);
+        DrawText(dc, $"{barMm:0} mm", bar0 + new Vector(barMm * _scale + 6, 4), 11, Brushes.Black, TextAlignment.Left);
         if (_boxStart is { } bs)
         {
             var box = new Rect(bs, _boxEnd);
