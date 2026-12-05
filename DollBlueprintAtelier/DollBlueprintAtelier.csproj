@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <!-- The only place the version is written: AppInfo.VersionLabel reads it from the assembly -->
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Title>Doll Blueprint Atelier</Title>
     <AssemblyTitle>Doll Blueprint Atelier</AssemblyTitle>
     <Product>Doll Blueprint Atelier</Product>
