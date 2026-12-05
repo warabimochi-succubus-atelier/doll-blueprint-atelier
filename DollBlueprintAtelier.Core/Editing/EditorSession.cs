@@ -94,7 +94,13 @@ public sealed class EditorSession
 
     private readonly List<Handle> _selection = new();
     private List<(Handle Handle, Vec2 Start)>? _group;
+    // Where the drag began (the cursor, world mm) and where the dragged item was then: it moves by how far the cursor
+    // has gone since, so a point picked a little off its center does not jump onto the cursor
+    private Vec2 _grabAt;
     private Vec2 _dragStart;
+    // The state before the drag, kept back until the drag first moves something: a click that only selects is no
+    // undo step
+    private string? _undoBeforeDrag;
 
     /// <summary>
     /// Every selected item (SPEC 5, D15). Several can be selected only among outline points: contour control points,
@@ -149,14 +155,17 @@ public sealed class EditorSession
     }
 
     /// <summary>
-    /// Starts dragging <paramref name="handle"/>. When it is one of several selected outline points they all move
-    /// together by the same amount; otherwise it alone is selected and moved.
+    /// Starts dragging <paramref name="handle"/>, grabbed at <paramref name="grabAt"/> (world mm; by default its own
+    /// position). When it is one of several selected outline points they all move together by the same amount;
+    /// otherwise it alone is selected and moved. Everything moves by how far <see cref="DragTo"/> is from the grab,
+    /// so a point grabbed off its center keeps that distance from the cursor instead of jumping onto it.
     /// </summary>
-    public void BeginDrag(Handle handle)
+    public void BeginDrag(Handle handle, Vec2? grabAt = null)
     {
-        PushUndo();
+        _undoBeforeDrag = Snapshot();
         _dragging = handle;
         _dragStart = handle.Position;
+        _grabAt = grabAt ?? handle.Position;
         if (Groupable(handle) && _selection.Count > 1 && IsSelected(handle))
         {
             _group = _selection.Select(x => (x, x.Position)).ToList();
@@ -175,15 +184,22 @@ public sealed class EditorSession
     public void DragTo(Vec2 world)
     {
         if (_dragging is null) return;
+        var delta = world - _grabAt;
+        // The first move makes the drag an undo step; a mouse that has not moved yet changes nothing
+        if (_undoBeforeDrag is not null)
+        {
+            if (delta.X == 0 && delta.Y == 0) return;
+            PushUndo(_undoBeforeDrag);
+            _undoBeforeDrag = null;
+        }
         if (_group is null)
         {
-            Apply(_dragging, world);
+            Apply(_dragging, _dragStart + delta);
         }
         else
         {
             // The points in front (in the direction of the move) go first, so points kept in order along a line
             // (a contour's heights, the sole line) do not hold each other back
-            var delta = world - _dragStart;
             foreach (var (h, start) in _group.OrderByDescending(g => g.Start.X * delta.X + g.Start.Y * delta.Y))
                 Apply(h, start + delta);
         }
@@ -198,7 +214,11 @@ public sealed class EditorSession
     {
         _dragging = null;
         _group = null;
+        _undoBeforeDrag = null;
     }
+
+    /// <summary>Whether the drag in progress has moved anything yet (a click that only selects has not).</summary>
+    public bool DragMoved => _dragging is not null && _undoBeforeDrag is null;
 
     /// <summary>Arrow-key step (mm): plain, and with Ctrl.</summary>
     public const double NudgeMm = 1, NudgeSmallMm = 0.1;
@@ -1011,9 +1031,11 @@ public sealed class EditorSession
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private void PushUndo()
+    private void PushUndo() => PushUndo(Snapshot());
+
+    private void PushUndo(string before)
     {
-        _undo.Push(Snapshot());
+        _undo.Push(before);
         _redo.Clear();
         if (_undo.Count > MaxUndo)
         {

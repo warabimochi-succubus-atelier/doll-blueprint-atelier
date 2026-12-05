@@ -298,7 +298,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         dc.DrawLine(pen, bar0, bar0 + new Vector(barMm * _scale, 0));
         dc.DrawLine(pen, bar0, bar0 + new Vector(0, -5));
         dc.DrawLine(pen, bar0 + new Vector(barMm * _scale, 0), bar0 + new Vector(barMm * _scale, -5));
-        DrawText(dc, $"{barMm:0} mm（画面上の目安）", bar0 + new Vector(barMm * _scale + 6, 4), 11, Brushes.Black, TextAlignment.Left);
+        DrawText(dc, $"{barMm:0} mm", bar0 + new Vector(barMm * _scale + 6, 4), 11, Brushes.Black, TextAlignment.Left);
         if (_boxStart is { } bs)
         {
             var box = new Rect(bs, _boxEnd);
@@ -479,12 +479,42 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     private static bool Same(Handle? a, Handle? b) => a is not null && b is not null && EditorSession.SameItem(a, b);
 
+    private bool _panKeyHeld;
+    private MouseButton _panButton;
+
+    /// <summary>A point lit up by the cursor goes dark while Space is held: a left click would not pick it.</summary>
+    private void PanKeyChanged()
+    {
+        if (_panKeyHeld && _hover is not null)
+        {
+            _hover = null;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>
+    /// Space is held over the canvas: a left drag pans instead of picking, and the cursor says so (the four-way
+    /// arrow; WPF has no open hand). Set by <see cref="SpacePanKey"/>.
+    /// </summary>
+    public bool PanKeyHeld
+    {
+        get => _panKeyHeld;
+        set
+        {
+            _panKeyHeld = value;
+            if (_panStart is null) Cursor = value ? Cursors.SizeAll : Cursors.Arrow;
+            PanKeyChanged();
+        }
+    }
+
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         Focus();
         var pos = e.GetPosition(this);
-        if (e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+        // Right / middle drag pans; so does a left drag with Space held (SpacePanKey)
+        if (e.ChangedButton is MouseButton.Right or MouseButton.Middle || (e.ChangedButton == MouseButton.Left && _panKeyHeld))
         {
+            _panButton = e.ChangedButton;
             _panStart = pos;
             _panOffsetStart = _offset;
             CaptureMouse();
@@ -537,7 +567,8 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
-        _session.BeginDrag(hit);
+        // Grabbed where the cursor is: the point keeps its distance from the cursor (it may be up to the pick reach away)
+        _session.BeginDrag(hit, ToWorld(pos));
         _dragging = true;
         CaptureMouse();
         e.Handled = true;
@@ -580,6 +611,12 @@ public sealed class BlueprintCanvas : FrameworkElement
             InvalidateVisual();
             return;
         }
+        if (_panKeyHeld)
+        {
+            // Ready to pan: no point lights up, as a left drag will not pick one
+            Cursor = Cursors.SizeAll;
+            return;
+        }
         var hover = Pick(pos);
         if (!Same(hover, _hover))
         {
@@ -604,10 +641,11 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
-        if (_panStart is { } panFrom && e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+        if (_panStart is { } panFrom && e.ChangedButton == _panButton)
         {
             _panStart = null;
             ReleaseMouseCapture();
+            if (_panKeyHeld) Cursor = Cursors.SizeAll;
             // A right click without moving opens the menu of the point / joint under the cursor
             var pos = e.GetPosition(this);
             if (e.ChangedButton == MouseButton.Right && (pos - panFrom).Length < 3) ShowContextMenu(pos);
@@ -645,9 +683,11 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (_dragging && e.ChangedButton == MouseButton.Left)
         {
             _dragging = false;
+            // A click that only selected a point changed nothing: no autosave
+            bool moved = _session?.DragMoved == true;
             _session?.EndDrag();
             ReleaseMouseCapture();
-            DragCompleted?.Invoke(this, EventArgs.Empty);
+            if (moved) DragCompleted?.Invoke(this, EventArgs.Empty);
         }
     }
 

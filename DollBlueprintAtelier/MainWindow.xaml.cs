@@ -22,6 +22,10 @@ public partial class MainWindow : Window
     public static readonly RoutedCommand RedoCommand = new();
     public static readonly RoutedCommand SaveCommand = new();
     public static readonly RoutedCommand OpenCommand = new();
+    /// <summary>画面に合わせる: the view bar's button and Home, the view's most used operation next to moving points.</summary>
+    public static readonly RoutedCommand FitCommand = new();
+    /// <summary>操作のしかた: the toolbar's ？ and F1.</summary>
+    public static readonly RoutedCommand HelpCommand = new();
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -36,12 +40,15 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        WindowSizeStore.Restore(this);
+        WindowSizeStore.Restore(this, PartsSection);
         ShowLogo();
         CommandBindings.Add(new CommandBinding(UndoCommand, (_, _) => _session!.Undo()));
         CommandBindings.Add(new CommandBinding(RedoCommand, (_, _) => _session!.Redo()));
         CommandBindings.Add(new CommandBinding(SaveCommand, (_, _) => Save(false)));
         CommandBindings.Add(new CommandBinding(OpenCommand, (_, _) => Open_Click(this, new RoutedEventArgs())));
+        CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => { FitView(); Canvas.Focus(); }));
+        CommandBindings.Add(new CommandBinding(HelpCommand, (_, _) => ShowHelp()));
+        SpacePanKey.Attach(this, Canvas, held => Canvas.PanKeyHeld = held);
 
         _session = new EditorSession(LoadAutosave() ?? BlueprintGenerator.Create());
         _session.Changed += (_, _) => RefreshPanel();
@@ -60,7 +67,7 @@ public partial class MainWindow : Window
         // First row: the whole doll. Its 集中 makes every part shown and editable and shows the whole; its 表示 and 編集
         // turn showing and editing on or off for every part at once.
         PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
-        _wholeName = new TextBlock { Text = "全体", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        _wholeName = PartName("全体", WholeFocusTip, FocusAll);
         _wholeShown = new CheckBox { VerticalAlignment = VerticalAlignment.Center, ToolTip = "すべてのパーツの線をまとめて表示・非表示にします" };
         _wholeShown.Click += (_, _) =>
         {
@@ -73,7 +80,8 @@ public partial class MainWindow : Window
         _wholeFocus = new Button
         {
             Content = "集中", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 2, 2, 2), FontSize = 12,
-            ToolTip = "すべてのパーツを表示して編集できるようにし、全体を表示します",
+            Style = (Style)FindResource("RowButton"),
+            ToolTip = WholeFocusTip,
         };
         _wholeEditable.Click += (_, _) =>
         {
@@ -95,13 +103,15 @@ public partial class MainWindow : Window
             PartVisibilityPanel.RowDefinitions.Add(new RowDefinition());
             string id = part.Id;
             var p = part;
-            var name = new TextBlock { Text = part.Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+            string focusTip = $"{part.Name}だけを編集できるようにし、{part.Name}に拡大します（ほかのパーツは薄く表示してロック。キー {row - 1}）。\nあとから表示・編集のチェックを変えてもかまいません";
+            var name = PartName(part.Name, focusTip, () => Focus(p));
             var shown = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の線を表示します" };
             var editable = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{part.Name}の点を出して動かせるようにします" };
             var focus = new Button
             {
                 Content = "集中", Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 2, 2, 2), FontSize = 12,
-                ToolTip = $"{part.Name}だけを編集できるようにし、{part.Name}に拡大します（ほかのパーツは薄く表示してロック）。\nあとから表示・編集のチェックを変えてもかまいません",
+                Style = (Style)FindResource("RowButton"),
+                ToolTip = focusTip,
             };
             shown.Click += (_, _) =>
             {
@@ -181,6 +191,10 @@ public partial class MainWindow : Window
 
         RefreshUnderlayPanel();
         SelectionTitle.Text = _session.SelectedTitle();
+        // With nothing selected the title is only a hint: muted, so the panel's top does not call for attention
+        bool nothingSelected = _session.Selection.Count == 0;
+        SelectionTitle.Foreground = ThemeBrush(nothingSelected ? "TextMuted" : "TextAccent");
+        SelectionTitle.FontWeight = nothingSelected ? FontWeights.Normal : FontWeights.SemiBold;
         SelectionFields.Children.Clear();
         foreach (var v in _session.SelectedValues())
             SelectionFields.Children.Add(ValueRow(v, "0.0"));
@@ -270,11 +284,10 @@ public partial class MainWindow : Window
             var remove = new Button { Content = $"{name}の下書きを外す", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
             remove.Click += (_, _) =>
             {
-                if (MessageBox.Show(this, $"{name}の下書きを外します（元に戻すで取り消せます）。よろしいですか？",
-                        $"{name}の下書きを外す", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
-                    return;
+                // No confirmation: it can be undone, and the status bar says how
                 _session.RemoveUnderlay(view);
                 Autosave();
+                StatusText.Text = $"{name}の下書きを外しました（元に戻す／Ctrl+Z で戻せます）。";
             };
             box.Children.Add(remove);
             UnderlayPanel.Children.Add(box);
@@ -292,6 +305,26 @@ public partial class MainWindow : Window
         return b;
     }
 
+    private const string WholeFocusTip = "すべてのパーツを表示して編集できるようにし、全体を表示します（キー 0）";
+
+    /// <summary>
+    /// A part's name in the parts list. Clicking it is the same as its 集中: a wider target than the small button,
+    /// for the list's most used action. The whole cell takes the click (transparent background), and the name lights
+    /// up under the mouse so it reads as clickable.
+    /// </summary>
+    private TextBlock PartName(string text, string tip, Action focus)
+    {
+        var name = new TextBlock
+        {
+            Text = text, VerticalAlignment = VerticalAlignment.Stretch, Padding = new Thickness(6, 3, 0, 3),
+            Background = System.Windows.Media.Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip,
+        };
+        name.MouseEnter += (_, _) => name.Foreground = ThemeBrush("TextAccent");
+        name.MouseLeave += (_, _) => name.ClearValue(TextBlock.ForegroundProperty);
+        name.MouseLeftButtonUp += (_, e) => { focus(); e.Handled = true; };
+        return name;
+    }
+
     /// <summary>A color of the dark theme (App.xaml), for controls built in code.</summary>
     private static System.Windows.Media.Brush ThemeBrush(string key) => (System.Windows.Media.Brush)Application.Current.FindResource(key);
 
@@ -306,6 +339,32 @@ public partial class MainWindow : Window
     }
 
     private void About_Click(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
+
+    private HelpWindow? _help;
+
+    /// <summary>
+    /// Opens 操作のしかた beside the main window, not modal, so the canvas can be used with it open; when it is already
+    /// open it comes to the front instead of opening a second one.
+    /// </summary>
+    private void ShowHelp()
+    {
+        if (_help is { IsLoaded: true })
+        {
+            if (_help.WindowState == WindowState.Minimized) _help.WindowState = WindowState.Normal;
+            _help.Activate();
+            return;
+        }
+        _help = new HelpWindow { Owner = this };
+        _help.Closed += (_, _) => _help = null;
+        // At the right of the main window, over the side panel, kept on the screens attached
+        var topLeft = new Point(Left + ActualWidth - _help.Width - 24, Top + 80);
+        if (WindowState == WindowState.Maximized) topLeft = new Point(SystemParameters.WorkArea.Right - _help.Width - 24, SystemParameters.WorkArea.Top + 80);
+        _help.Left = Math.Max(SystemParameters.VirtualScreenLeft, topLeft.X);
+        _help.Top = Math.Max(SystemParameters.VirtualScreenTop, topLeft.Y);
+        // As tall as its text, but never past the bottom of the screen (it scrolls then)
+        _help.MaxHeight = Math.Max(_help.MinHeight, SystemParameters.WorkArea.Bottom - _help.Top - 40);
+        _help.Show();
+    }
 
     /// <summary>A labeled number box that commits on Enter or when it loses focus.</summary>
     private DockPanel ValueRow(EditableValue v, string format)
@@ -553,12 +612,6 @@ public partial class MainWindow : Window
 
     private void Undo_Click(object sender, RoutedEventArgs e) { _session.Undo(); Autosave(); }
     private void Redo_Click(object sender, RoutedEventArgs e) { _session.Redo(); Autosave(); }
-    private void Fit_Click(object sender, RoutedEventArgs e)
-    {
-        FitView();
-        Canvas.Focus();
-    }
-
     /// <summary>
     /// Zooms to the parts being edited (shown with 編集 checked) together; to the whole design when none or all of them
     /// are. Only the zoom changes: the view keeps how it is turned and mirrored.
@@ -604,14 +657,8 @@ public partial class MainWindow : Window
     /// <summary>Turns the view a quarter turn, e.g. the palm fingers up (twice) or the sole toes up (once to the right).</summary>
     private void RotateView(bool clockwise)
     {
+        // The badge at the top right of the canvas says how the view is turned; the status bar keeps its message
         Canvas.Rotate(clockwise);
-        StatusText.Text = Canvas.Rotation switch
-        {
-            0 => "元の向きに戻しました。",
-            90 => "右に 90° 回して表示しています（足裏はつま先が上）。",
-            180 => "半回転して表示しています（手のひらは指先が上）。",
-            _ => "左に 90° 回して表示しています。",
-        } + (Canvas.Rotation == 0 ? "" : "画面だけで、設計や印刷はそのままです。");
         Canvas.Focus();
     }
 
@@ -621,10 +668,31 @@ public partial class MainWindow : Window
         Canvas.Focus();
     }
 
+    /// <summary>
+    /// Number keys focus a part, in the parts list's order: 0 the whole doll, 1 頭 … 9 足 (the top row or the number
+    /// pad). Not while typing in a text box, where the digits are input, and not with Ctrl / Alt / Shift.
+    /// </summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or ComboBox) return;
+        int digit = e.Key switch
+        {
+            >= Key.D0 and <= Key.D9 => e.Key - Key.D0,
+            >= Key.NumPad0 and <= Key.NumPad9 => e.Key - Key.NumPad0,
+            _ => -1,
+        };
+        if (digit < 0 || digit > PartCatalog.All.Count) return;
+        if (digit == 0) FocusAll();
+        else Focus(PartCatalog.All[digit - 1]);
+        e.Handled = true;
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!ConfirmDiscard()) e.Cancel = true;
-        else WindowSizeStore.Save(this);
+        else WindowSizeStore.Save(this, PartsSection);
         base.OnClosing(e);
     }
 
@@ -661,8 +729,8 @@ public partial class MainWindow : Window
 
     private void Mirror_Changed(object sender, RoutedEventArgs e)
     {
+        // Said by the badge at the top right of the canvas, as for turning
         Canvas.Mirror = MirrorBox.IsChecked == true;
-        StatusText.Text = Canvas.Mirror ? "左右反転して表示しています（画面だけ。設計や印刷はそのままです）。" : "";
         Canvas.Focus();
     }
 

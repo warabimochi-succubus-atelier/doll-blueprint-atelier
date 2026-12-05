@@ -102,12 +102,34 @@ public sealed class CornerPicker : FrameworkElement
         }
     }
 
+    private bool _panKeyHeld;
+    private MouseButton _panButton;
+
+    private static void PanKeyChanged() { }
+
+    /// <summary>
+    /// Space is held over the canvas: a left drag pans instead of picking, and the cursor says so (the four-way
+    /// arrow; WPF has no open hand). Set by <see cref="SpacePanKey"/>.
+    /// </summary>
+    public bool PanKeyHeld
+    {
+        get => _panKeyHeld;
+        set
+        {
+            _panKeyHeld = value;
+            if (_panStart is null) Cursor = value ? Cursors.SizeAll : Cursors.Arrow;
+            PanKeyChanged();
+        }
+    }
+
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         Focus();
         var pos = e.GetPosition(this);
-        if (e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+        // Right / middle drag pans; so does a left drag with Space held (SpacePanKey)
+        if (e.ChangedButton is MouseButton.Right or MouseButton.Middle || (e.ChangedButton == MouseButton.Left && _panKeyHeld))
         {
+            _panButton = e.ChangedButton;
             _panStart = pos;
             _panOffsetStart = _offset;
             CaptureMouse();
@@ -142,14 +164,17 @@ public sealed class CornerPicker : FrameworkElement
             InvalidateVisual();
             return;
         }
-        Cursor = PickingEnabled && (Nearest(pos) >= 0 || _corners.Count < 4) ? Cursors.Cross : Cursors.Arrow;
+        Cursor = _panKeyHeld ? Cursors.SizeAll
+            : PickingEnabled && (Nearest(pos) >= 0 || _corners.Count < 4) ? Cursors.Cross : Cursors.Arrow;
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
+        if (_panStart is not null && e.ChangedButton != _panButton) return;
         _panStart = null;
         _dragIndex = -1;
         ReleaseMouseCapture();
+        if (_panKeyHeld) Cursor = Cursors.SizeAll;
     }
 
     /// <summary>Same as the editor: wheel / two-finger swipe pans, Ctrl+wheel / pinch zooms.</summary>
