@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
@@ -456,18 +457,15 @@ public sealed class BlueprintCanvas : FrameworkElement
         dc.DrawText(ft, new Point(baseline.X, baseline.Y - ft.Baseline));
     }
 
-    private static readonly Dictionary<Core.Rgb, SolidColorBrush> Brushes_ = new();
+    /// <summary>Frozen brushes by color; shared by canvases that may draw on different threads (the tests do).</summary>
+    private static readonly ConcurrentDictionary<Core.Rgb, SolidColorBrush> Brushes_ = new();
 
-    private static SolidColorBrush Brush(Core.Rgb c)
+    private static SolidColorBrush Brush(Core.Rgb c) => Brushes_.GetOrAdd(c, static k =>
     {
-        if (!Brushes_.TryGetValue(c, out var b))
-        {
-            b = new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B));
-            b.Freeze();
-            Brushes_[c] = b;
-        }
+        var b = new SolidColorBrush(Color.FromRgb(k.R, k.G, k.B));
+        b.Freeze();
         return b;
-    }
+    });
 
     private static bool Same(Handle? a, Handle? b) => a is not null && b is not null && EditorSession.SameItem(a, b);
 
